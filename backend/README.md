@@ -80,3 +80,9 @@ validation using temporary sample data without a database.
 npm run test
 npm run test:e2e
 ```
+### Step 2: Practical Verification (Required by T006)
+Run these commands inside `backend/` to verify everything works end-to-end:
+```bash
+npx prisma validate
+npx prisma migrate status
+npm run test

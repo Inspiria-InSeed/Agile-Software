@@ -16,3 +16,4 @@ coverage/
 
 # Logs
 *.log
+/src/generated/prisma
