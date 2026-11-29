@@ -1,0 +1,7 @@
+// EmailJS configuration for the iNSEED contact form.
+
+export const EMAILJS_CONFIG = {
+  serviceId: 'service_ye990yb',
+  templateId: 'template_ex9my01',
+  publicKey: 'gq1LsxYODn4veHfN4',
+}
