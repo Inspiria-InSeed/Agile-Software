@@ -1278,3 +1278,141 @@ a, button, input, textarea {
     );
   }
 }
+/* ==================================================
+   SINGLE-PAGE NAVIGATION
+   ================================================== */
+
+/* Keep the navbar visible while scrolling. */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--color-background);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+/* Prevent the navbar from covering section headings. */
+
+#home,
+#about,
+#contact {
+  scroll-margin-top: 105px;
+}
+
+/* Adjust the scroll offset for mobile navigation. */
+
+@media (max-width: 900px) {
+  #home,
+  #about,
+  #contact {
+    scroll-margin-top: 130px;
+  }
+}
+
+/* Keep the keyboard accessibility shortcut visible. */
+
+.skip-link {
+  z-index: 110;
+}
+/* ==================================================
+   SCROLL REVEAL ANIMATIONS
+   ================================================== */
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* Default entrance animation */
+
+.scroll-revealed {
+  animation: fadeUp 0.75s ease-out both;
+}
+
+/* Slight delay for photographs and artwork */
+
+.hero-visual.scroll-revealed,
+.advantage-visual.scroll-revealed,
+.mission-visual.scroll-revealed {
+  animation-delay: 0.12s;
+}
+
+/* Respect accessibility preferences */
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-revealed {
+    animation: none;
+  }
+}
+/* ==================================================
+   FLOATING DECORATIVE CIRCLES
+   ================================================== */
+
+/* Blue circle floats gently upwards and left. */
+
+@keyframes floatBlue {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+
+  50% {
+    transform: translate(-8px, -18px);
+  }
+}
+
+/* Yellow circle floats in the opposite direction. */
+
+@keyframes floatYellow {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+
+  50% {
+    transform: translate(-5px, 14px);
+  }
+}
+
+
+/* Blue faded circles across all three sections. */
+
+.home-hero-art > circle[fill="url(#home-purple-fade)"],
+.about-student-art > circle[fill="url(#about-purple-fade)"],
+.contact-campus-art svg > circle:nth-last-of-type(2) {
+  animation: floatBlue 7s ease-in-out infinite;
+}
+
+
+/* Yellow faded circles across all three sections. */
+
+.home-hero-art > circle[fill="url(#home-yellow-fade)"],
+.about-student-art > circle[fill="url(#about-yellow-fade)"],
+.contact-campus-art svg > circle:last-of-type {
+  animation: floatYellow 9s ease-in-out infinite;
+}
+
+
+/* Disable floating animations for reduced-motion users. */
+
+@media (prefers-reduced-motion: reduce) {
+  .home-hero-art > circle,
+  .about-student-art > circle,
+  .contact-campus-art svg > circle {
+    animation: none;
+  }
+}
+/* Slight left adjustment for the About campus artwork */
+
+@media (min-width: 901px) {
+  .about-campus-art {
+    position: relative;
+    left: -32px;
+  }
+}
