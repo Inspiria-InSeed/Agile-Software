@@ -282,3 +282,10 @@
     padding: 10px 22px;
   }
 }
+/* Allow decorative circles to reach the viewport edge. */
+
+@media (min-width: 761px) {
+  .contact-page {
+    overflow-x: visible;
+  }
+}
