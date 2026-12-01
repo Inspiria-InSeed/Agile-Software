@@ -1,7 +1,18 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// Agile-Software | Database & Prisma Technical Specification v1.0
+// PostgreSQL 16 / Neon | Prisma ORM 7.10.1
+// 23 application models, 187 physical columns, 41 foreign keys.
+// Sources: Agile_Database_and_Prisma_Specification.pdf (finalized D01-D13),
+// the original ERD and SQL specification, and backend roadmap T004-T006.
+// Status: implementation candidate; validate and review before deployment.
+// Preserve 20261128180218_initial_setup and migration_lock.toml unchanged.
+// This file does not contain credentials, role grants, or Teacher seed data.
+// DATABASE_URL is supplied by the existing prisma7.config.ts.
+// String maps to PostgreSQL TEXT unless another native type is specified.
+// @updatedAt is managed by Prisma Client; direct SQL must maintain updated_at.
+// IMPORTANT: CHECK constraints, partial/expression indexes and retention grants
+// are custom-managed in the new migration. Do not deploy generated SQL alone.
+// Cross-project consistency, cycles, permissions and lifecycle transitions
+// require concurrency-safe service transactions as specified in the guide.
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +21,525 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ============================================================================
+// LAYER 1 — IDENTITY, ACCESS & TEAMS (M01–M03)
+// ============================================================================
+
+// D09: custom SQL requires trimmed lowercase email; email remains unique.
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  globalRole   String   @default("STUDENT") @map("global_role")
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  authSessions            AuthSession[]
+  auditLogs               AuditLog[]
+  ledTeams                Team[]
+  teamMemberships         TeamMembership[]
+  requestedProjectChanges ProjectChangeRequest[] @relation("ChangeRequester")
+  decidedProjectChanges   ProjectChangeRequest[] @relation("ChangeDecider")
+  assignedIssues          Issue[]
+  submittedReviews        IssueReview[]          @relation("ReviewSubmitter")
+  assignedReviews         IssueReview[]          @relation("ReviewReviewer")
+  ownedObjectives         Objective[]
+  acceptedMilestones      RoadmapMilestone[]
+  uploadedDocuments       ProjectDocument[]
+  notifications           Notification[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  refreshHash String    @map("refresh_hash")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId], map: "idx_auth_sessions_user_id")
+  @@map("auth_sessions")
+}
+
+// D12: append-only for runtime; protect history while preserving actor SET NULL.
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  metadata   Json     @default("{}") @db.JsonB
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([actorId], map: "idx_audit_logs_actor_id")
+  @@index([targetType, targetId], map: "idx_audit_logs_target")
+  @@index([createdAt], map: "idx_audit_logs_created_at")
+  @@map("audit_logs")
+}
+
+model Team {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  description String?
+  leaderId    String?  @map("leader_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  leader      User?            @relation(fields: [leaderId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  memberships TeamMembership[]
+  projects    Project[]
+
+  @@index([leaderId], map: "idx_teams_leader_id")
+  @@map("teams")
+}
+
+model TeamMembership {
+  id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  teamId   String   @map("team_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  role     String   @default("MEMBER")
+  joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([teamId, userId], map: "uq_team_memberships_team_user")
+  @@index([userId], map: "idx_team_memberships_user_id")
+  @@map("team_memberships")
+}
+
+// ============================================================================
+// LAYER 2 — PROJECTS, GOVERNANCE & ISSUES (M04–M06)
+// ============================================================================
+
+// D09: custom SQL validates trimmed uppercase project key; immutable via service.
+model Project {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key          String    @unique
+  title        String
+  description  String?
+  type         String    @default("SCRUM")
+  owningTeamId String    @map("owning_team_id") @db.Uuid
+  startDate    DateTime? @map("start_date") @db.Date
+  deadline     DateTime? @db.Date
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  owningTeam      Team                   @relation(fields: [owningTeamId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  changeRequests  ProjectChangeRequest[]
+  issueCounter    ProjectIssueCounter?
+  issues          Issue[]
+  sprints         Sprint[]
+  releases        ProjectRelease[]
+  objectives      Objective[]
+  milestones      RoadmapMilestone[]
+  documents       ProjectDocument[]
+  notifications   Notification[]
+  automationRules AutomationRule[]
+
+  @@index([owningTeamId], map: "idx_projects_owning_team_id")
+  @@map("projects")
+}
+
+model ProjectChangeRequest {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  requestedBy String    @map("requested_by") @db.Uuid
+  changes     Json      @default("{}") @db.JsonB
+  notes       String?
+  status      String    @default("PENDING")
+  decidedBy   String?   @map("decided_by") @db.Uuid
+  decidedAt   DateTime? @map("decided_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  requester User    @relation("ChangeRequester", fields: [requestedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  decider   User?   @relation("ChangeDecider", fields: [decidedBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([projectId, status], map: "idx_project_change_requests_project_status")
+  @@index([requestedBy], map: "idx_project_change_requests_requested_by")
+  @@index([decidedBy], map: "idx_project_change_requests_decided_by")
+  @@map("project_change_requests")
+}
+
+// SQL-only CHECK: last_number >= 0.
+model ProjectIssueCounter {
+  projectId  String @id @map("project_id") @db.Uuid
+  lastNumber Int    @default(0) @map("last_number")
+
+  // Prisma relation fields; these do not create additional database columns.
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("project_issue_counters")
+}
+
+// D04: stable project/issue identity; unique issue number within a project.
+// SQL-only CHECK: no self-parent. Validate STORY-to-EPIC, same-project links
+// and eligible assignees transactionally.
+// SQL-only CHECKs: issue_number > 0; story_points IS NULL OR story_points >= 0.
+model Issue {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId    String    @map("project_id") @db.Uuid
+  issueNumber  Int       @map("issue_number")
+  type         String    @default("TASK")
+  status       String    @default("TODO")
+  priority     String    @default("MEDIUM")
+  title        String
+  description  String?
+  assigneeId   String?   @map("assignee_id") @db.Uuid
+  parentEpicId String?   @map("parent_epic_id") @db.Uuid
+  fixVersionId String?   @map("fix_version_id") @db.Uuid
+  storyPoints  Int?      @map("story_points")
+  dueDate      DateTime? @map("due_date") @db.Date
+  bugDetails   Json?     @map("bug_details") @db.JsonB
+  backlogRank  String?   @map("backlog_rank")
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  project              Project               @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  assignee             User?                 @relation(fields: [assigneeId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  parentEpic           Issue?                @relation("IssueHierarchy", fields: [parentEpicId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  childIssues          Issue[]               @relation("IssueHierarchy")
+  fixVersion           ProjectRelease?       @relation(fields: [fixVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_issues_fix_version")
+  outgoingDependencies IssueDependency[]     @relation("DependencySource")
+  incomingDependencies IssueDependency[]     @relation("DependencyTarget")
+  sprintIssues         SprintIssue[]
+  sprintSnapshots      SprintIssueSnapshot[]
+  reviews              IssueReview[]
+  milestones           RoadmapMilestone[]
+
+  @@unique([projectId, issueNumber], map: "uq_issues_project_number")
+  @@index([projectId, status], map: "idx_issues_project_status")
+  @@index([assigneeId], map: "idx_issues_assignee_id")
+  @@index([parentEpicId], map: "idx_issues_parent_epic_id")
+  @@index([fixVersionId], map: "idx_issues_fix_version_id")
+  @@map("issues")
+}
+
+// D01: directed BLOCKS / RELATES_TO edges. Cascade only on eligible issue deletion.
+// Custom SQL: forbid self-links, invalid types and reverse duplicate RELATES_TO.
+// Service: same-project and concurrency-safe BLOCKS cycle checks.
+model IssueDependency {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sourceIssueId String   @map("source_issue_id") @db.Uuid
+  targetIssueId String   @map("target_issue_id") @db.Uuid
+  type          String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  sourceIssue Issue @relation("DependencySource", fields: [sourceIssueId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  targetIssue Issue @relation("DependencyTarget", fields: [targetIssueId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([sourceIssueId, targetIssueId, type], map: "uq_issue_dependencies_edge")
+  @@index([targetIssueId], map: "idx_issue_dependencies_target_issue_id")
+  @@map("issue_dependencies")
+}
+
+// ============================================================================
+// LAYER 3 — SPRINTS, SNAPSHOTS & REVIEWS (M07–M09)
+// ============================================================================
+
+// D10: custom SQL partial unique index: one ACTIVE sprint per project.
+// Service: SCRUM only; PLANNED -> ACTIVE -> COMPLETED, no reopening.
+model Sprint {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId        String    @map("project_id") @db.Uuid
+  name             String
+  goal             String?
+  status           String    @default("PLANNED")
+  plannedStartDate DateTime? @map("planned_start_date") @db.Date
+  plannedEndDate   DateTime? @map("planned_end_date") @db.Date
+  startedAt        DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt      DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  project            Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sprintIssues       SprintIssue[]
+  completionSnapshot SprintCompletionSnapshot?
+
+  @@index([projectId, status], map: "idx_sprints_project_status")
+  @@map("sprints")
+}
+
+// D10: custom SQL partial unique indexes for current sprint/issue membership
+// and one current allocation per issue (removed_at IS NULL).
+model SprintIssue {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sprintId  String    @map("sprint_id") @db.Uuid
+  issueId   String    @map("issue_id") @db.Uuid
+  committed Boolean   @default(true)
+  addedAt   DateTime  @default(now()) @map("added_at") @db.Timestamptz(6)
+  removedAt DateTime? @map("removed_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  issue  Issue  @relation(fields: [issueId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([sprintId], map: "idx_sprint_issues_sprint_id")
+  @@index([issueId], map: "idx_sprint_issues_issue_id")
+  @@map("sprint_issues")
+}
+
+// SQL-only CHECKs: committed_points, completed_points, remaining_points >= 0.
+// D05: immutable completion history. Restrict referenced sprint deletion;
+// protect snapshot rows from ordinary runtime UPDATE and DELETE in custom SQL/grants.
+model SprintCompletionSnapshot {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sprintId        String   @unique @map("sprint_id") @db.Uuid
+  committedPoints Int      @default(0) @map("committed_points")
+  completedPoints Int      @default(0) @map("completed_points")
+  remainingPoints Int      @default(0) @map("remaining_points")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  sprint         Sprint                @relation(fields: [sprintId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  issueSnapshots SprintIssueSnapshot[]
+
+  @@map("sprint_completion_snapshots")
+}
+
+// D05: completed and committed are required historical values, with no defaults.
+// SQL-only CHECK: points >= 0. Protect snapshot rows from ordinary mutation.
+model SprintIssueSnapshot {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  snapshotId  String  @map("snapshot_id") @db.Uuid
+  issueId     String  @map("issue_id") @db.Uuid
+  finalStatus String  @map("final_status")
+  points      Int     @default(0)
+  completed   Boolean
+  committed   Boolean
+
+  // Prisma relation fields; these do not create additional database columns.
+  snapshot SprintCompletionSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  issue    Issue                    @relation(fields: [issueId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([snapshotId, issueId], map: "uq_sprint_issue_snapshots_snapshot_issue")
+  @@index([issueId], map: "idx_sprint_issue_snapshots_issue_id")
+  @@map("sprint_issue_snapshots")
+}
+
+// D02: submission history, with SUBMITTED as the initial review status.
+// Custom SQL: one SUBMITTED review per issue, stable review status values.
+// Service: authorized decisions, no self-review, rejection note, finalized history.
+model IssueReview {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  issueId     String    @map("issue_id") @db.Uuid
+  submitterId String    @map("submitter_id") @db.Uuid
+  reviewerId  String?   @map("reviewer_id") @db.Uuid
+  notes       String?
+  status      String    @default("SUBMITTED")
+  submittedAt DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt  DateTime? @map("reviewed_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  issue     Issue             @relation(fields: [issueId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  submitter User              @relation("ReviewSubmitter", fields: [submitterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewer  User?             @relation("ReviewReviewer", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  documents ProjectDocument[]
+
+  @@index([issueId], map: "idx_issue_reviews_issue_id")
+  @@index([submitterId], map: "idx_issue_reviews_submitter_id")
+  @@index([reviewerId], map: "idx_issue_reviews_reviewer_id")
+  @@map("issue_reviews")
+}
+
+// ============================================================================
+// LAYER 4 — RELEASES, OKRs & ROADMAP (M10–M12)
+// ============================================================================
+
+model ProjectRelease {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId    String    @map("project_id") @db.Uuid
+  version      String
+  description  String?
+  status       String    @default("PLANNED")
+  plannedDate  DateTime? @map("planned_date") @db.Date
+  releasedDate DateTime? @map("released_date") @db.Date
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  issues     Issue[]
+  project    Project            @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  milestones RoadmapMilestone[]
+
+  @@unique([projectId, version], map: "uq_project_releases_project_version")
+  @@map("project_releases")
+}
+
+model Objective {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  title       String
+  description String?
+  ownerId     String?   @map("owner_id") @db.Uuid
+  targetDate  DateTime? @map("target_date") @db.Date
+  status      String    @default("ACTIVE")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  owner      User?       @relation(fields: [ownerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  keyResults KeyResult[]
+
+  @@index([projectId], map: "idx_objectives_project_id")
+  @@index([ownerId], map: "idx_objectives_owner_id")
+  @@map("objectives")
+}
+
+// Unconstrained PostgreSQL numeric: verify the generated SQL is NUMERIC without precision/scale.
+model KeyResult {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  objectiveId  String   @map("objective_id") @db.Uuid
+  title        String
+  startValue   Decimal  @default(0) @map("start_value") @db.Decimal
+  currentValue Decimal  @default(0) @map("current_value") @db.Decimal
+  targetValue  Decimal  @map("target_value") @db.Decimal
+  unit         String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  objective Objective @relation(fields: [objectiveId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([objectiveId], map: "idx_key_results_objective_id")
+  @@map("key_results")
+}
+
+// D03: PLANNED milestone; optional links to EPIC/release in the same project.
+// Service: Teacher-only acceptance and audit history.
+model RoadmapMilestone {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId    String    @map("project_id") @db.Uuid
+  title        String
+  description  String?
+  targetDate   DateTime? @map("target_date") @db.Date
+  status       String    @default("PLANNED")
+  epicId       String?   @map("epic_id") @db.Uuid
+  releaseId    String?   @map("release_id") @db.Uuid
+  acceptedBy   String?   @map("accepted_by") @db.Uuid
+  decisionNote String?   @map("decision_note")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  project   Project           @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  epic      Issue?            @relation(fields: [epicId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  release   ProjectRelease?   @relation(fields: [releaseId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  accepter  User?             @relation(fields: [acceptedBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  documents ProjectDocument[]
+
+  @@index([projectId], map: "idx_roadmap_milestones_project_id")
+  @@index([epicId], map: "idx_roadmap_milestones_epic_id")
+  @@index([releaseId], map: "idx_roadmap_milestones_release_id")
+  @@index([acceptedBy], map: "idx_roadmap_milestones_accepted_by")
+  @@map("roadmap_milestones")
+}
+
+// ============================================================================
+// LAYER 5 — DOCUMENTS, NOTIFICATIONS & AUTOMATION (M13–M15)
+// ============================================================================
+
+// SQL-only CHECK: size_bytes >= 0.
+model ProjectDocument {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId     String   @map("project_id") @db.Uuid
+  uploadedBy    String   @map("uploaded_by") @db.Uuid
+  issueReviewId String?  @map("issue_review_id") @db.Uuid
+  milestoneId   String?  @map("milestone_id") @db.Uuid
+  storageKey    String   @map("storage_key")
+  filename      String
+  mediaType     String   @map("media_type")
+  sizeBytes     BigInt   @map("size_bytes")
+  checksum      String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  uploader    User              @relation(fields: [uploadedBy], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  issueReview IssueReview?      @relation(fields: [issueReviewId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  milestone   RoadmapMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([projectId], map: "idx_project_documents_project_id")
+  @@index([uploadedBy], map: "idx_project_documents_uploaded_by")
+  @@index([issueReviewId], map: "idx_project_documents_issue_review_id")
+  @@index([milestoneId], map: "idx_project_documents_milestone_id")
+  @@map("project_documents")
+}
+
+// D11: unread notification lookup via custom partial index
+// (recipient_id, created_at DESC) WHERE read_at IS NULL.
+model Notification {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipientId    String    @map("recipient_id") @db.Uuid
+  projectId      String?   @map("project_id") @db.Uuid
+  type           String
+  message        String
+  idempotencyKey String    @unique @map("idempotency_key")
+  readAt         DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  recipient User     @relation(fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([recipientId, createdAt], map: "idx_notifications_recipient_created_at")
+  @@index([projectId], map: "idx_notifications_project_id")
+  @@map("notifications")
+}
+
+model AutomationRule {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId  String   @map("project_id") @db.Uuid
+  name       String   @default("Untitled Rule")
+  eventType  String   @map("event_type")
+  conditions Json     @default("{}") @db.JsonB
+  action     Json     @default("{}") @db.JsonB
+  enabled    Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  project    Project               @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  executions AutomationExecution[]
+
+  @@index([projectId], map: "idx_automation_rules_project_id")
+  @@map("automation_rules")
+}
+
+model AutomationExecution {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ruleId         String   @map("rule_id") @db.Uuid
+  idempotencyKey String   @unique @map("idempotency_key")
+  result         String
+  ranAt          DateTime @default(now()) @map("ran_at") @db.Timestamptz(6)
+
+  // Prisma relation fields; these do not create additional database columns.
+  rule AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([ruleId], map: "idx_automation_executions_rule_id")
+  @@map("automation_executions")
 }
