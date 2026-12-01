@@ -6,6 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
+    "bootstrap:teacher": "node dist/src/teacher-bootstrap/teacher-bootstrap.cli.js",
     "build": "prisma generate && npx tsc",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -22,6 +23,7 @@
     "prebuild": "prisma generate"
   },
   "dependencies": {
+    "@inquirer/prompts": "^8.8.1",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",
@@ -29,6 +31,7 @@
     "@nestjs/swagger": "^12.1.3",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "argon2": "^0.45.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "pg": "^8.23.1",
