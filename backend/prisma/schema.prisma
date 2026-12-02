@@ -29,14 +29,15 @@ datasource db {
 
 // D09: custom SQL requires trimmed lowercase email; email remains unique.
 model User {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email        String   @unique
-  name         String
-  passwordHash String   @map("password_hash")
-  globalRole   String   @default("STUDENT") @map("global_role")
-  status       String   @default("PENDING")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email         String   @unique
+  name          String
+  passwordHash  String?  @map("password_hash")
+  googleSubject String?  @unique @map("google_subject")
+  globalRole    String   @default("STUDENT") @map("global_role")
+  status        String   @default("PENDING")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   // Prisma relation fields; these do not create additional database columns.
   authSessions            AuthSession[]
