@@ -544,3 +544,21 @@ model AutomationExecution {
   @@index([ruleId], map: "idx_automation_executions_rule_id")
   @@map("automation_executions")
 }
+
+model RegistrationVerification {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email               String   @unique
+  name                String
+  passwordHash        String   @map("password_hash")
+  otpHash             String   @map("otp_hash")
+  expiresAt           DateTime @map("expires_at") @db.Timestamptz(6)
+  failedAttempts      Int      @default(0) @map("failed_attempts")
+  sendCount           Int      @default(1) @map("send_count")
+  sendWindowStartedAt DateTime @default(now()) @map("send_window_started_at") @db.Timestamptz(6)
+  lastSentAt          DateTime @default(now()) @map("last_sent_at") @db.Timestamptz(6)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([expiresAt], map: "idx_registration_verifications_expires_at")
+  @@map("registration_verifications")
+}
