@@ -2,6 +2,7 @@
 import {
   INestApplication,
   ValidationPipe,
+  HttpException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -10,6 +11,8 @@ import { EmailService } from '../email/email.service';
 import { HttpExceptionFilter } from '../common/filters/http-exception.filter';
 import { RegistrationModule } from './registration.module';
 import { RegistrationSecurityService } from './registration-security.service';
+import { RegistrationRateLimitService } from './registration-rate-limit.service';
+import { RegistrationRateLimitGuard } from './registration-rate-limit.guard';
 
 describe('Registration OTP resend API', () => {
   let app: INestApplication;
@@ -38,6 +41,7 @@ describe('Registration OTP resend API', () => {
       name: 'Test Student',
       passwordHash: '$argon2id$synthetic-test-hash',
       otpHash: oldOtpHash,
+      usedOtpHashes: [oldOtpHash],
       expiresAt: new Date(Date.now() + 480_000),
       failedAttempts: 2,
       sendCount: 1,
@@ -67,6 +71,9 @@ describe('Registration OTP resend API', () => {
 
   const prisma = {
     $transaction: jest.fn(),
+    registrationVerification: {
+      findUnique: jest.fn(),
+    },
   };
 
   const security = {
@@ -80,6 +87,13 @@ describe('Registration OTP resend API', () => {
     sendRegistrationOtp: jest.fn(),
   };
 
+  // T012.11 — Mock durable rate-limit operations.
+  const rateLimit = {
+    lockEmail: jest.fn(),
+    now: jest.fn(),
+    reserveEmail: jest.fn(),
+  };
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [RegistrationModule],
@@ -90,6 +104,12 @@ describe('Registration OTP resend API', () => {
       .useValue(security)
       .overrideProvider(EmailService)
       .useValue(emailService)
+      .overrideProvider(RegistrationRateLimitService)
+      .useValue(rateLimit)
+      .overrideGuard(RegistrationRateLimitGuard)
+      .useValue({
+        canActivate: () => true,
+      })
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -114,6 +134,20 @@ describe('Registration OTP resend API', () => {
   beforeEach(() => {
     jest.resetAllMocks();
 
+    // Mock durable rate-limit operations.
+    rateLimit.lockEmail.mockResolvedValue(
+      'a'.repeat(64),
+    );
+
+    rateLimit.now.mockImplementation(
+      async () => new Date(),
+    );
+
+    // Mock the registration identity lookup.
+    prisma.registrationVerification.findUnique
+      .mockResolvedValue({ email });
+
+    // Mock database transaction behavior.
     prisma.$transaction.mockImplementation(
       async (
         callback: (
@@ -132,8 +166,16 @@ describe('Registration OTP resend API', () => {
       { id: registrationId },
     ]);
 
+    const registration = makeRegistration();
+
     tx.registrationVerification.findUnique
-      .mockResolvedValue(makeRegistration());
+      .mockResolvedValue(registration);
+
+    rateLimit.reserveEmail.mockResolvedValue({
+      sendCount: 2,
+      windowStartedAt:
+        registration.sendWindowStartedAt,
+    });
 
     tx.registrationVerification.update
       .mockResolvedValue({
@@ -195,6 +237,10 @@ describe('Registration OTP resend API', () => {
 
     expect(data.otpHash).not.toBe(oldOtpHash);
 
+    expect(data.usedOtpHashes).toEqual({
+      push: newOtpHash,
+    });
+
     expect(data.sendCount).toBe(2);
 
     expect(
@@ -214,6 +260,12 @@ describe('Registration OTP resend API', () => {
 
     tx.registrationVerification.findUnique
       .mockResolvedValue(registration);
+
+    rateLimit.reserveEmail.mockResolvedValueOnce({
+      sendCount: 2,
+      windowStartedAt:
+        registration.sendWindowStartedAt,
+    });
 
     await request(app.getHttpServer())
       .post(endpoint)
@@ -246,6 +298,18 @@ describe('Registration OTP resend API', () => {
       .send(dto)
       .expect(202);
 
+    expect(rateLimit.lockEmail)
+      .toHaveBeenCalledWith(tx, email);
+
+    // Email lock must precede challenge row lock.
+    expect(
+      rateLimit.lockEmail
+        .mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      tx.$queryRaw.mock.invocationCallOrder[0],
+    );
+
+    // Challenge row lock must precede reading its state.
     expect(
       tx.$queryRaw.mock.invocationCallOrder[0],
     ).toBeLessThan(
@@ -253,6 +317,16 @@ describe('Registration OTP resend API', () => {
         .mock.invocationCallOrder[0],
     );
 
+    // Reserve an email send before updating the OTP.
+    expect(
+      rateLimit.reserveEmail
+        .mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      tx.registrationVerification.update
+        .mock.invocationCallOrder[0],
+    );
+
+    // Persist the challenge before completing the transaction.
     expect(
       tx.registrationVerification.update
         .mock.invocationCallOrder[0],
@@ -261,6 +335,7 @@ describe('Registration OTP resend API', () => {
         .mock.invocationCallOrder[0],
     );
 
+    // Send the email only after the transaction commits.
     expect(
       transactionCompleted
         .mock.invocationCallOrder[0],
@@ -309,6 +384,9 @@ describe('Registration OTP resend API', () => {
     expect(tx.registrationVerification.update)
       .not.toHaveBeenCalled();
 
+    expect(transactionCompleted)
+      .not.toHaveBeenCalled();
+
     expect(emailService.sendRegistrationOtp)
       .not.toHaveBeenCalled();
   });
@@ -337,8 +415,17 @@ describe('Registration OTP resend API', () => {
     tx.registrationVerification.findUnique
       .mockResolvedValue({
         ...makeRegistration(),
-        lastSentAt: new Date(Date.now() - 10_000),
+        lastSentAt: new Date(
+          Date.now() - 10_000,
+        ),
       });
+
+    rateLimit.reserveEmail.mockRejectedValueOnce(
+      new HttpException(
+        'Please wait before requesting another verification code',
+        429,
+      ),
+    );
 
     await request(app.getHttpServer())
       .post(endpoint)
@@ -361,6 +448,13 @@ describe('Registration OTP resend API', () => {
         ...makeRegistration(),
         sendCount: 4,
       });
+
+    rateLimit.reserveEmail.mockResolvedValueOnce({
+      sendCount: 5,
+      windowStartedAt: new Date(
+        Date.now() - 120_000,
+      ),
+    });
 
     await request(app.getHttpServer())
       .post(endpoint)
@@ -385,10 +479,20 @@ describe('Registration OTP resend API', () => {
         sendCount: 5,
       });
 
+    rateLimit.reserveEmail.mockRejectedValueOnce(
+      new HttpException(
+        'Verification email send limit reached',
+        429,
+      ),
+    );
+
     await request(app.getHttpServer())
       .post(endpoint)
       .send(dto)
       .expect(429);
+
+    expect(security.generateOtp)
+      .not.toHaveBeenCalled();
 
     expect(tx.registrationVerification.update)
       .not.toHaveBeenCalled();
@@ -397,7 +501,7 @@ describe('Registration OTP resend API', () => {
       .not.toHaveBeenCalled();
   });
 
-  it('should reset the send allowance after one hour without sending', async () => {
+  it('should use the renewed rolling-window send allowance', async () => {
     const previousSend = new Date(
       Date.now() - 3_700_000,
     );
@@ -409,6 +513,17 @@ describe('Registration OTP resend API', () => {
         lastSentAt: previousSend,
         sendWindowStartedAt: previousSend,
       });
+
+    rateLimit.reserveEmail.mockImplementationOnce(
+      async (
+        _tx: unknown,
+        _key: string,
+        issuedAt: Date,
+      ) => ({
+        sendCount: 1,
+        windowStartedAt: issuedAt,
+      }),
+    );
 
     await request(app.getHttpServer())
       .post(endpoint)
@@ -442,6 +557,9 @@ describe('Registration OTP resend API', () => {
       .send(dto)
       .expect(400);
 
+    expect(rateLimit.reserveEmail)
+      .not.toHaveBeenCalled();
+
     expect(security.generateOtp)
       .not.toHaveBeenCalled();
 
@@ -464,6 +582,9 @@ describe('Registration OTP resend API', () => {
       tx.registrationVerification.findUnique,
     ).not.toHaveBeenCalled();
 
+    expect(rateLimit.reserveEmail)
+      .not.toHaveBeenCalled();
+
     expect(emailService.sendRegistrationOtp)
       .not.toHaveBeenCalled();
   });
@@ -480,6 +601,9 @@ describe('Registration OTP resend API', () => {
     expect(tx.registrationVerification.update)
       .not.toHaveBeenCalled();
 
+    expect(rateLimit.reserveEmail)
+      .not.toHaveBeenCalled();
+
     expect(emailService.sendRegistrationOtp)
       .not.toHaveBeenCalled();
   });
@@ -493,6 +617,9 @@ describe('Registration OTP resend API', () => {
       .post(endpoint)
       .send(dto)
       .expect(409);
+
+    expect(rateLimit.reserveEmail)
+      .not.toHaveBeenCalled();
 
     expect(tx.registrationVerification.update)
       .not.toHaveBeenCalled();
@@ -517,6 +644,9 @@ describe('Registration OTP resend API', () => {
     expect(response.body.message).toBe(
       'Unable to send verification email',
     );
+
+    expect(rateLimit.reserveEmail)
+      .toHaveBeenCalledTimes(1);
 
     expect(tx.registrationVerification.update)
       .toHaveBeenCalledTimes(1);
@@ -562,6 +692,17 @@ describe('Registration OTP resend API', () => {
       .expect(202);
 
     expect(
+      prisma.registrationVerification.findUnique,
+    ).toHaveBeenCalledWith({
+      where: {
+        id: registrationId,
+      },
+      select: {
+        email: true,
+      },
+    });
+
+    expect(
       tx.registrationVerification.findUnique,
     ).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -580,6 +721,10 @@ describe('Registration OTP resend API', () => {
       })
       .expect(400);
 
+    expect(
+      prisma.registrationVerification.findUnique,
+    ).not.toHaveBeenCalled();
+
     expect(prisma.$transaction)
       .not.toHaveBeenCalled();
   });
@@ -593,6 +738,10 @@ describe('Registration OTP resend API', () => {
         password: 'ReplacementPassword123!',
       })
       .expect(400);
+
+    expect(
+      prisma.registrationVerification.findUnique,
+    ).not.toHaveBeenCalled();
 
     expect(prisma.$transaction)
       .not.toHaveBeenCalled();
@@ -612,5 +761,57 @@ describe('Registration OTP resend API', () => {
     expect(response.body).not.toHaveProperty('passwordHash');
     expect(response.body).not.toHaveProperty('failedAttempts');
     expect(response.body).not.toHaveProperty('sendCount');
+    expect(response.body).not.toHaveProperty('usedOtpHashes');
+    expect(response.body).not.toHaveProperty('keyHash');
+  });
+
+  // T012.11 — Historical OTP reuse prevention.
+  it('should prevent reuse of an older OTP', async () => {
+    const olderHash = 'c'.repeat(64);
+
+    tx.registrationVerification.findUnique
+      .mockResolvedValue({
+        ...makeRegistration(),
+        usedOtpHashes: [
+          olderHash,
+          oldOtpHash,
+        ],
+      });
+
+    security.generateOtp
+      .mockReturnValueOnce('111111')
+      .mockReturnValueOnce(newOtp);
+
+    security.hashOtp
+      .mockReturnValueOnce(olderHash)
+      .mockReturnValueOnce(newOtpHash);
+
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .send(dto)
+      .expect(202);
+
+    expect(security.generateOtp)
+      .toHaveBeenCalledTimes(2);
+
+    expect(
+      tx.registrationVerification.update,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          otpHash: newOtpHash,
+          usedOtpHashes: {
+            push: newOtpHash,
+          },
+        }),
+      }),
+    );
+
+    expect(
+      emailService.sendRegistrationOtp,
+    ).toHaveBeenCalledWith(
+      email,
+      newOtp,
+    );
   });
 });

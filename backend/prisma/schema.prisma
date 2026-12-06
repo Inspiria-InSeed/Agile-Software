@@ -558,7 +558,18 @@ model RegistrationVerification {
   lastSentAt          DateTime @default(now()) @map("last_sent_at") @db.Timestamptz(6)
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  usedOtpHashes String[] @default([]) @map("used_otp_hashes")
 
   @@index([expiresAt], map: "idx_registration_verifications_expires_at")
   @@map("registration_verifications")
+}
+
+model RegistrationRateEvent {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  keyHash    String   @map("key_hash")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  @@index([keyHash, occurredAt], map: "idx_registration_rate_events_key_time")
+  @@index([occurredAt], map: "idx_registration_rate_events_time")
+  @@map("registration_rate_events")
 }

@@ -4,6 +4,8 @@ import {
   BadRequestException,
   ConflictException,
   ServiceUnavailableException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,6 +17,10 @@ import {
   RegistrationSecurityService,
   REGISTRATION_OTP_EXPIRY_SECONDS,
 } from './registration-security.service';
+import {
+  RegistrationRateLimitService,
+  EMAIL_SEND_WINDOW_MS,
+} from './registration-rate-limit.service';
 
 export const MAX_REGISTRATION_OTP_ATTEMPTS = 5;
 
@@ -30,56 +36,31 @@ export class RegistrationService {
     private readonly prisma: PrismaService,
     private readonly security: RegistrationSecurityService,
     private readonly emailService: EmailService,
+    private readonly rateLimit: RegistrationRateLimitService,
   ) {}
 
-  // T012.07 — Initiate student registration.
+  // T012.07 / T012.11 — Secure student registration.
   async initiateRegistration(
     dto: ManualRegisterDto,
   ): Promise<RegistrationInitiationResponse> {
     const email = dto.email.trim().toLowerCase();
     const name = dto.name.trim();
 
-    // Ensure input is compatible with database constraints.
+    // Reject invalid database text and malformed Unicode.
     if (
       !/^[^@\s]+@inspiria\.edu\.in$/.test(email) ||
       email.includes('\u0000') ||
-      name.includes('\u0000')
+      name.includes('\u0000') ||
+      /[\uD800-\uDFFF]/u.test(email) ||
+      /[\uD800-\uDFFF]/u.test(name) ||
+      /[\uD800-\uDFFF]/u.test(dto.password)
     ) {
       throw new BadRequestException(
         'Invalid registration details',
       );
     }
 
-    // Prevent registration of an existing account.
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email },
-      select: { id: true },
-    });
-
-    if (existingUser) {
-      throw new ConflictException(
-        'An account with this email already exists',
-      );
-    }
-
-    // Never overwrite another pending registration.
-    const existingRegistration =
-      await this.prisma.registrationVerification.findUnique({
-        where: { email },
-        select: { id: true },
-      });
-
-    if (existingRegistration) {
-      throw new ConflictException(
-        'A registration request already exists for this email',
-      );
-    }
-
-    // Generate temporary registration credentials.
-    const passwordHash = await this.security.hashPassword(
-      dto.password,
-    );
-
+    // Generate temporary verification credentials.
     const registrationId = randomUUID();
 
     const otp = this.security.generateOtp();
@@ -89,30 +70,141 @@ export class RegistrationService {
       otp,
     );
 
-    const issuedAt = new Date();
-
-    const expiresAt =
-      this.security.getOtpExpiresAt(issuedAt);
-
-    // Persist the challenge before email delivery.
     try {
-      await this.prisma.registrationVerification.create({
-        data: {
-          id: registrationId,
-          email,
-          name,
-          passwordHash,
-          otpHash,
-          expiresAt,
-          failedAttempts: 0,
-          sendCount: 1,
-          sendWindowStartedAt: issuedAt,
-          lastSentAt: issuedAt,
+      await this.prisma.$transaction(
+        async (tx) => {
+          // Acquire the email-scoped transaction lock.
+          const keyHash =
+            await this.rateLimit.lockEmail(
+              tx,
+              email,
+            );
+
+          // Lock any existing verification record.
+          await tx.$queryRaw`
+            SELECT "id"
+            FROM "registration_verifications"
+            WHERE "email" = ${email}
+            FOR UPDATE
+          `;
+
+          // Prevent registration of an existing account.
+          const existingUser =
+            await tx.user.findUnique({
+              where: {
+                email,
+              },
+              select: {
+                id: true,
+              },
+            });
+
+          if (existingUser) {
+            throw new ConflictException(
+              'An account with this email already exists',
+            );
+          }
+
+          // Check for an existing registration challenge.
+          const existingRegistration =
+            await tx.registrationVerification.findUnique({
+              where: {
+                email,
+              },
+              select: {
+                id: true,
+                expiresAt: true,
+                lastSentAt: true,
+                usedOtpHashes: true,
+              },
+            });
+
+          // Use the database clock.
+          const issuedAt =
+            await this.rateLimit.now(tx);
+
+          if (existingRegistration) {
+            // Never overwrite an active registration.
+            if (
+              existingRegistration.expiresAt.getTime() >
+              issuedAt.getTime()
+            ) {
+              throw new ConflictException(
+                'A registration request already exists for this email',
+              );
+            }
+
+            // Legacy challenges have incomplete send history.
+            // Require a full quiet hour before replacement.
+            if (
+              existingRegistration.usedOtpHashes.length === 0 &&
+              issuedAt.getTime() -
+                existingRegistration.lastSentAt.getTime() <
+                EMAIL_SEND_WINDOW_MS
+            ) {
+              throw new HttpException(
+                'Please wait before restarting registration',
+                HttpStatus.TOO_MANY_REQUESTS,
+              );
+            }
+
+            // Remove expired registration challenges.
+            // Durable rate-limit events remain unaffected.
+            await tx.registrationVerification.delete({
+              where: {
+                id: existingRegistration.id,
+              },
+              select: {
+                id: true,
+              },
+            });
+          }
+
+          // Reserve a send within the rolling-hour limit.
+          const reservation =
+            await this.rateLimit.reserveEmail(
+              tx,
+              keyHash,
+              issuedAt,
+            );
+
+          // Hash the password only after security checks.
+          const passwordHash =
+            await this.security.hashPassword(
+              dto.password,
+            );
+
+          const expiresAt =
+            this.security.getOtpExpiresAt(
+              issuedAt,
+            );
+
+          // Persist the challenge and historical OTP hash.
+          await tx.registrationVerification.create({
+            data: {
+              id: registrationId,
+              email,
+              name,
+              passwordHash,
+              otpHash,
+              usedOtpHashes: [otpHash],
+              expiresAt,
+              failedAttempts: 0,
+              sendCount: reservation.sendCount,
+              sendWindowStartedAt:
+                reservation.windowStartedAt,
+              lastSentAt: issuedAt,
+            },
+            select: {
+              id: true,
+            },
+          });
         },
-        select: {
-          id: true,
+        {
+          maxWait: 10000,
+          timeout: 10000,
         },
-      });
+      );
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -126,20 +218,21 @@ export class RegistrationService {
       throw error;
     }
 
-    // Send the original OTP, never the stored hash.
+    // Send the OTP only after the transaction commits.
     try {
       await this.emailService.sendRegistrationOtp(
         email,
         otp,
       );
     } catch {
-      // Retain the challenge because delivery may be
-      // uncertain. Recovery must enforce send limits.
+      // Preserve the challenge and send reservation
+      // because SMTP delivery may be uncertain.
       throw new ServiceUnavailableException(
         'Unable to send verification email',
       );
     }
 
+    // Return only the approved public response.
     return {
       message: 'Verification code sent',
       registrationId,
@@ -289,7 +382,7 @@ export class RegistrationService {
         },
       );
 
-      // Throw only after the transaction has completed.
+      // Throw only after the transaction completes.
       if (!user) {
         throw new BadRequestException(
           'Invalid or expired verification code',

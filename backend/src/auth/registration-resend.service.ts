@@ -3,8 +3,6 @@ import {
   Injectable,
   BadRequestException,
   ConflictException,
-  HttpException,
-  HttpStatus,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,12 +18,9 @@ import {
 import type {
   RegistrationInitiationResponse,
 } from './registration.service';
-
-export const REGISTRATION_RESEND_COOLDOWN_MS = 60_000;
-
-export const REGISTRATION_SEND_WINDOW_MS = 3_600_000;
-
-export const MAX_REGISTRATION_OTP_SENDS = 5;
+import {
+  RegistrationRateLimitService,
+} from './registration-rate-limit.service';
 
 @Injectable()
 export class RegistrationResendService {
@@ -33,6 +28,7 @@ export class RegistrationResendService {
     private readonly prisma: PrismaService,
     private readonly security: RegistrationSecurityService,
     private readonly emailService: EmailService,
+    private readonly rateLimit: RegistrationRateLimitService,
   ) {}
 
   async resendRegistration(
@@ -41,9 +37,27 @@ export class RegistrationResendService {
     const registrationId =
       dto.registrationId.toLowerCase();
 
+    const identity =
+      await this.prisma.registrationVerification.findUnique({
+        where: { id: registrationId },
+        select: { email: true },
+      });
+
+    if (!identity) {
+      throw new BadRequestException(
+        'Invalid registration request',
+      );
+    }
+
     const delivery = await this.prisma.$transaction(
       async (tx) => {
-        // Serialize verification and resend operations.
+        // Always lock email first, then challenge row.
+        const keyHash =
+          await this.rateLimit.lockEmail(
+            tx,
+            identity.email,
+          );
+
         const lockedRows = await tx.$queryRaw<
           { id: string }[]
         >`
@@ -61,27 +75,25 @@ export class RegistrationResendService {
 
         const registration =
           await tx.registrationVerification.findUnique({
-            where: {
-              id: registrationId,
-            },
+            where: { id: registrationId },
             select: {
               id: true,
               email: true,
               otpHash: true,
+              usedOtpHashes: true,
               failedAttempts: true,
-              sendCount: true,
-              sendWindowStartedAt: true,
-              lastSentAt: true,
             },
           });
 
-        if (!registration) {
+        if (
+          !registration ||
+          registration.email !== identity.email
+        ) {
           throw new BadRequestException(
             'Invalid registration request',
           );
         }
 
-        // Resending must not bypass the verification limit.
         if (
           registration.failedAttempts >=
           MAX_REGISTRATION_OTP_ATTEMPTS
@@ -91,14 +103,19 @@ export class RegistrationResendService {
           );
         }
 
-        const existingUser = await tx.user.findUnique({
-          where: {
-            email: registration.email,
-          },
-          select: {
-            id: true,
-          },
-        });
+        if (
+          registration.usedOtpHashes.length === 0
+        ) {
+          throw new BadRequestException(
+            'Please restart registration after the previous code expires',
+          );
+        }
+
+        const existingUser =
+          await tx.user.findUnique({
+            where: { email: registration.email },
+            select: { id: true },
+          });
 
         if (existingUser) {
           throw new ConflictException(
@@ -106,49 +123,30 @@ export class RegistrationResendService {
           );
         }
 
-        const issuedAt = new Date();
+        const issuedAt =
+          await this.rateLimit.now(tx);
 
-        const elapsedSinceLastSend =
-          issuedAt.getTime() -
-          registration.lastSentAt.getTime();
-
-        // Enforce the 60-second resend cooldown.
-        if (
-          elapsedSinceLastSend <
-          REGISTRATION_RESEND_COOLDOWN_MS
-        ) {
-          throw new HttpException(
-            'Please wait before requesting another verification code',
-            HttpStatus.TOO_MANY_REQUESTS,
+        const reservation =
+          await this.rateLimit.reserveEmail(
+            tx,
+            keyHash,
+            issuedAt,
           );
-        }
 
-        // Conservative send-window reset.
-        // Durable rolling-window enforcement follows in T012.11.
-        const resetWindow =
-          elapsedSinceLastSend >=
-          REGISTRATION_SEND_WINDOW_MS;
+        const previousHashes = new Set([
+          registration.otpHash,
+          ...registration.usedOtpHashes,
+        ]);
 
-        const currentSendCount = resetWindow
-          ? 0
-          : registration.sendCount;
-
-        if (
-          currentSendCount >=
-          MAX_REGISTRATION_OTP_SENDS
-        ) {
-          throw new HttpException(
-            'Verification email send limit reached',
-            HttpStatus.TOO_MANY_REQUESTS,
-          );
-        }
-
-        // Generate a code different from the current OTP.
         let otp = '';
         let otpHash = '';
         let replacementFound = false;
 
-        for (let attempt = 0; attempt < 10; attempt++) {
+        for (
+          let attempt = 0;
+          attempt < 10;
+          attempt++
+        ) {
           otp = this.security.generateOtp();
 
           otpHash = this.security.hashOtp(
@@ -156,7 +154,7 @@ export class RegistrationResendService {
             otp,
           );
 
-          if (otpHash !== registration.otpHash) {
+          if (!previousHashes.has(otpHash)) {
             replacementFound = true;
             break;
           }
@@ -168,23 +166,19 @@ export class RegistrationResendService {
           );
         }
 
-        const expiresAt =
-          this.security.getOtpExpiresAt(issuedAt);
-
-        // Replace the OTP before sending it.
-        // Never modify the password, name or failed attempts.
         await tx.registrationVerification.update({
-          where: {
-            id: registration.id,
-          },
+          where: { id: registration.id },
           data: {
             otpHash,
-            expiresAt,
+            usedOtpHashes: {
+              push: otpHash,
+            },
+            expiresAt:
+              this.security.getOtpExpiresAt(issuedAt),
             lastSentAt: issuedAt,
-            sendCount: currentSendCount + 1,
-            sendWindowStartedAt: resetWindow
-              ? issuedAt
-              : registration.sendWindowStartedAt,
+            sendCount: reservation.sendCount,
+            sendWindowStartedAt:
+              reservation.windowStartedAt,
           },
           select: {
             id: true,
@@ -203,15 +197,12 @@ export class RegistrationResendService {
       },
     );
 
-    // Send only after the database transaction commits.
     try {
       await this.emailService.sendRegistrationOtp(
         delivery.email,
         delivery.otp,
       );
     } catch {
-      // Preserve the reservation because delivery may
-      // have succeeded despite an SMTP error.
       throw new ServiceUnavailableException(
         'Unable to send verification email',
       );

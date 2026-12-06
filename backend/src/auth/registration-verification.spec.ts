@@ -11,6 +11,8 @@ import { EmailService } from '../email/email.service';
 import { HttpExceptionFilter } from '../common/filters/http-exception.filter';
 import { RegistrationModule } from './registration.module';
 import { RegistrationSecurityService } from './registration-security.service';
+import { RegistrationRateLimitService } from './registration-rate-limit.service';
+import { RegistrationRateLimitGuard } from './registration-rate-limit.guard';
 
 describe('Registration verification API', () => {
   let app: INestApplication;
@@ -87,6 +89,13 @@ describe('Registration verification API', () => {
     sendRegistrationOtp: jest.fn(),
   };
 
+  // T012.11 — Mock durable rate-limit operations.
+  const rateLimit = {
+    lockEmail: jest.fn(),
+    now: jest.fn(),
+    reserveEmail: jest.fn(),
+  };
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [RegistrationModule],
@@ -97,6 +106,12 @@ describe('Registration verification API', () => {
       .useValue(security)
       .overrideProvider(EmailService)
       .useValue(emailService)
+      .overrideProvider(RegistrationRateLimitService)
+      .useValue(rateLimit)
+      .overrideGuard(RegistrationRateLimitGuard)
+      .useValue({
+        canActivate: () => true,
+      })
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -121,6 +136,27 @@ describe('Registration verification API', () => {
   beforeEach(() => {
     jest.resetAllMocks();
 
+    // Mock durable rate-limit operations.
+    rateLimit.lockEmail.mockResolvedValue(
+      'a'.repeat(64),
+    );
+
+    rateLimit.now.mockImplementation(
+      async () => new Date(),
+    );
+
+    rateLimit.reserveEmail.mockImplementation(
+      async (
+        _tx: unknown,
+        _key: string,
+        issuedAt: Date,
+      ) => ({
+        sendCount: 1,
+        windowStartedAt: issuedAt,
+      }),
+    );
+
+    // Mock database transaction behavior.
     prisma.$transaction.mockImplementation(
       async (
         callback: (
@@ -369,7 +405,9 @@ describe('Registration verification API', () => {
     tx.registrationVerification.findUnique
       .mockResolvedValue({
         ...makeRegistration(),
-        expiresAt: new Date(Date.now() - 1000),
+        expiresAt: new Date(
+          Date.now() - 1000,
+        ),
       });
 
     await request(app.getHttpServer())
@@ -595,6 +633,9 @@ describe('Registration verification API', () => {
 
     expect(response.body)
       .not.toHaveProperty('googleSubject');
+
+    expect(response.body)
+      .not.toHaveProperty('usedOtpHashes');
   });
 
   it('should not generate another password hash or send another email', async () => {

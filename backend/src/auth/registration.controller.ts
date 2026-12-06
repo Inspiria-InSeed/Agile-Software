@@ -5,6 +5,7 @@ import {
   Post,
   HttpCode,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -21,12 +22,14 @@ import { VerifyRegistrationDto } from './dto/verify-registration.dto';
 import { ResendRegistrationDto } from './dto/resend-registration.dto';
 import { RegistrationService } from './registration.service';
 import { RegistrationResendService } from './registration-resend.service';
+import { RegistrationRateLimitGuard } from './registration-rate-limit.guard';
 import type {
   RegistrationInitiationResponse,
 } from './registration.service';
 
 @ApiTags('Authentication')
 @Controller('auth')
+@UseGuards(RegistrationRateLimitGuard)
 export class RegistrationController {
   constructor(
     private readonly registrationService: RegistrationService,
@@ -34,6 +37,7 @@ export class RegistrationController {
   ) {}
 
   // T012.07 — Initiate student registration.
+  // T012.11 — Enforce registration rate limits.
   @Post('register')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
@@ -75,6 +79,10 @@ export class RegistrationController {
     description:
       'Account or registration request already exists',
   })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Registration request rate limit reached',
+  })
   @ApiServiceUnavailableResponse({
     description:
       'Verification email could not be sent',
@@ -88,6 +96,7 @@ export class RegistrationController {
   }
 
   // T012.08 — Verify OTP and create student account.
+  // T012.11 — Enforce verification request rate limits.
   @Post('register/verify')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -145,6 +154,10 @@ export class RegistrationController {
     description:
       'An account with this email already exists',
   })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Registration request rate limit reached',
+  })
   verify(@Body() dto: VerifyRegistrationDto) {
     return this.registrationService.verifyRegistration(
       dto,
@@ -152,6 +165,7 @@ export class RegistrationController {
   }
 
   // T012.09 — Resend registration OTP.
+  // T012.11 — Enforce durable rolling-window rate limits.
   @Post('register/resend')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
@@ -196,7 +210,7 @@ export class RegistrationController {
   })
   @ApiTooManyRequestsResponse({
     description:
-      'Resend cooldown or verification email send limit reached',
+      'Registration request rate limit, resend cooldown or verification email send limit reached',
   })
   @ApiServiceUnavailableResponse({
     description:

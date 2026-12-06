@@ -11,6 +11,8 @@ import { EmailService } from '../email/email.service';
 import { HttpExceptionFilter } from '../common/filters/http-exception.filter';
 import { RegistrationModule } from './registration.module';
 import { RegistrationSecurityService } from './registration-security.service';
+import { RegistrationRateLimitService } from './registration-rate-limit.service';
+import { RegistrationRateLimitGuard } from './registration-rate-limit.guard';
 
 describe('Registration initiation API', () => {
   let app: INestApplication;
@@ -29,6 +31,8 @@ describe('Registration initiation API', () => {
   };
 
   const prisma = {
+    $transaction: jest.fn(),
+    $queryRaw: jest.fn(),
     user: {
       findUnique: jest.fn(),
       create: jest.fn(),
@@ -52,6 +56,12 @@ describe('Registration initiation API', () => {
     sendRegistrationOtp: jest.fn(),
   };
 
+  const rateLimit = {
+    lockEmail: jest.fn(),
+    now: jest.fn(),
+    reserveEmail: jest.fn(),
+  };
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [RegistrationModule],
@@ -62,6 +72,12 @@ describe('Registration initiation API', () => {
       .useValue(security)
       .overrideProvider(EmailService)
       .useValue(emailService)
+      .overrideProvider(RegistrationRateLimitService)
+      .useValue(rateLimit)
+      .overrideGuard(RegistrationRateLimitGuard)
+      .useValue({
+        canActivate: () => true,
+      })
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -85,6 +101,37 @@ describe('Registration initiation API', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+
+    // Mock the registration database transaction.
+    prisma.$transaction.mockImplementation(
+      async (
+        callback: (
+          tx: typeof prisma,
+        ) => Promise<unknown>,
+      ) => callback(prisma),
+    );
+
+    prisma.$queryRaw.mockResolvedValue([]);
+
+    // Mock durable rate-limit operations.
+    rateLimit.lockEmail.mockResolvedValue(
+      'a'.repeat(64),
+    );
+
+    rateLimit.now.mockImplementation(
+      async () => new Date(),
+    );
+
+    rateLimit.reserveEmail.mockImplementation(
+      async (
+        _tx: unknown,
+        _key: string,
+        issuedAt: Date,
+      ) => ({
+        sendCount: 1,
+        windowStartedAt: issuedAt,
+      }),
+    );
 
     prisma.user.findUnique.mockResolvedValue(null);
 
@@ -167,6 +214,7 @@ describe('Registration initiation API', () => {
       name: dto.name,
       passwordHash,
       otpHash,
+      usedOtpHashes: [otpHash],
       expiresAt: expect.any(Date),
       failedAttempts: 0,
       sendCount: 1,
@@ -297,6 +345,11 @@ describe('Registration initiation API', () => {
     prisma.registrationVerification.findUnique
       .mockResolvedValue({
         id: 'existing-registration',
+        expiresAt: new Date(
+          Date.now() + 600_000,
+        ),
+        lastSentAt: new Date(),
+        usedOtpHashes: [otpHash],
       });
 
     await request(app.getHttpServer())
@@ -478,5 +531,61 @@ describe('Registration initiation API', () => {
     expect(response.body).not.toHaveProperty('confirmPassword');
     expect(response.body).not.toHaveProperty('globalRole');
     expect(response.body).not.toHaveProperty('status');
+    expect(response.body).not.toHaveProperty('usedOtpHashes');
+  });
+
+  // T012.11 — Expired registration recovery.
+  it('should replace an expired challenge without resetting rate history', async () => {
+    prisma.registrationVerification.findUnique
+      .mockResolvedValue({
+        id: 'expired-registration',
+        expiresAt: new Date(
+          Date.now() - 1000,
+        ),
+        lastSentAt: new Date(
+          Date.now() - 660_000,
+        ),
+        usedOtpHashes: [otpHash],
+      });
+
+    rateLimit.reserveEmail.mockImplementationOnce(
+      async (
+        _tx: unknown,
+        _key: string,
+        issuedAt: Date,
+      ) => ({
+        sendCount: 3,
+        windowStartedAt: new Date(
+          issuedAt.getTime() - 660_000,
+        ),
+      }),
+    );
+
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .send(dto)
+      .expect(202);
+
+    expect(
+      prisma.registrationVerification.delete,
+    ).toHaveBeenCalledWith({
+      where: {
+        id: 'expired-registration',
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    expect(
+      prisma.registrationVerification.create,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          sendCount: 3,
+          failedAttempts: 0,
+        }),
+      }),
+    );
   });
 });
