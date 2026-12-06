@@ -14,10 +14,13 @@ import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiServiceUnavailableResponse,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { ManualRegisterDto } from './dto/manual-register.dto';
 import { VerifyRegistrationDto } from './dto/verify-registration.dto';
+import { ResendRegistrationDto } from './dto/resend-registration.dto';
 import { RegistrationService } from './registration.service';
+import { RegistrationResendService } from './registration-resend.service';
 import type {
   RegistrationInitiationResponse,
 } from './registration.service';
@@ -27,9 +30,10 @@ import type {
 export class RegistrationController {
   constructor(
     private readonly registrationService: RegistrationService,
+    private readonly resendService: RegistrationResendService,
   ) {}
 
-  // Initiate student registration.
+  // T012.07 — Initiate student registration.
   @Post('register')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
@@ -83,7 +87,7 @@ export class RegistrationController {
     );
   }
 
-  // Verify OTP and create student account.
+  // T012.08 — Verify OTP and create student account.
   @Post('register/verify')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -143,6 +147,65 @@ export class RegistrationController {
   })
   verify(@Body() dto: VerifyRegistrationDto) {
     return this.registrationService.verifyRegistration(
+      dto,
+    );
+  }
+
+  // T012.09 — Resend registration OTP.
+  @Post('register/resend')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: 'Resend registration verification code',
+    description:
+      'Replace the previous OTP and send a new verification code.',
+  })
+  @ApiAcceptedResponse({
+    description: 'Verification code sent',
+    schema: {
+      type: 'object',
+      required: [
+        'message',
+        'registrationId',
+        'expiresIn',
+      ],
+      properties: {
+        message: {
+          type: 'string',
+          example: 'Verification code sent',
+        },
+        registrationId: {
+          type: 'string',
+          format: 'uuid',
+          example:
+            '550e8400-e29b-41d4-a716-446655440000',
+        },
+        expiresIn: {
+          type: 'integer',
+          example: 600,
+        },
+      },
+    },
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid or exhausted registration challenge',
+  })
+  @ApiConflictResponse({
+    description:
+      'An account with this email already exists',
+  })
+  @ApiTooManyRequestsResponse({
+    description:
+      'Resend cooldown or verification email send limit reached',
+  })
+  @ApiServiceUnavailableResponse({
+    description:
+      'Verification email could not be sent',
+  })
+  resend(
+    @Body() dto: ResendRegistrationDto,
+  ): Promise<RegistrationInitiationResponse> {
+    return this.resendService.resendRegistration(
       dto,
     );
   }

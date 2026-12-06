@@ -5,6 +5,7 @@ import { EmailModule } from '../email/email.module';
 import { RegistrationController } from './registration.controller';
 import { RegistrationService } from './registration.service';
 import { RegistrationSecurityService } from './registration-security.service';
+import { RegistrationResendService } from './registration-resend.service';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { RegistrationSecurityService } from './registration-security.service';
   providers: [
     RegistrationService,
     RegistrationSecurityService,
+    RegistrationResendService,
   ],
   exports: [
     RegistrationService,
