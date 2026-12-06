@@ -39,7 +39,6 @@ export class RegistrationService {
     private readonly rateLimit: RegistrationRateLimitService,
   ) {}
 
-  // T012.07 / T012.11 — Secure student registration.
   async initiateRegistration(
     dto: ManualRegisterDto,
   ): Promise<RegistrationInitiationResponse> {
@@ -105,7 +104,6 @@ export class RegistrationService {
             );
           }
 
-          // Check for an existing registration challenge.
           const existingRegistration =
             await tx.registrationVerification.findUnique({
               where: {
@@ -119,7 +117,7 @@ export class RegistrationService {
               },
             });
 
-          // Use the database clock.
+          // Use the database clock for consistent expiry calculations.
           const issuedAt =
             await this.rateLimit.now(tx);
 
@@ -148,8 +146,7 @@ export class RegistrationService {
               );
             }
 
-            // Remove expired registration challenges.
-            // Durable rate-limit events remain unaffected.
+            // Remove expired challenges without removing rate-limit history.
             await tx.registrationVerification.delete({
               where: {
                 id: existingRegistration.id,
@@ -232,7 +229,6 @@ export class RegistrationService {
       );
     }
 
-    // Return only the approved public response.
     return {
       message: 'Verification code sent',
       registrationId,
@@ -240,7 +236,6 @@ export class RegistrationService {
     };
   }
 
-  // T012.08 — Verify OTP and create student account.
   async verifyRegistration(
     dto: VerifyRegistrationDto,
   ) {
@@ -292,10 +287,15 @@ export class RegistrationService {
             return null;
           }
 
-          // Reject expired OTPs.
+          // Read the database clock after acquiring the challenge lock.
+          const verificationTime =
+            await this.rateLimit.now(tx);
+
+          // Reject expired OTPs using the authoritative database clock.
           if (
             this.security.isOtpExpired(
               registration.expiresAt,
+              verificationTime,
             )
           ) {
             return null;
@@ -328,7 +328,7 @@ export class RegistrationService {
             return null;
           }
 
-          // Recheck account existence.
+          // Recheck account existence before creating the user.
           const existingUser = await tx.user.findUnique({
             where: {
               email: registration.email,
@@ -364,7 +364,7 @@ export class RegistrationService {
             },
           });
 
-          // Consume the registration challenge.
+          // Consume the registration challenge within the same transaction.
           await tx.registrationVerification.delete({
             where: {
               id: registration.id,
@@ -382,7 +382,8 @@ export class RegistrationService {
         },
       );
 
-      // Throw only after the transaction completes.
+      // Throw only after the transaction completes
+      // to preserve committed failed verification attempts.
       if (!user) {
         throw new BadRequestException(
           'Invalid or expired verification code',

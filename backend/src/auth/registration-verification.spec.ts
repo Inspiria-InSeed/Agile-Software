@@ -89,7 +89,6 @@ describe('Registration verification API', () => {
     sendRegistrationOtp: jest.fn(),
   };
 
-  // T012.11 — Mock durable rate-limit operations.
   const rateLimit = {
     lockEmail: jest.fn(),
     now: jest.fn(),
@@ -156,7 +155,7 @@ describe('Registration verification API', () => {
       }),
     );
 
-    // Mock database transaction behavior.
+    // Simulate successful transaction completion.
     prisma.$transaction.mockImplementation(
       async (
         callback: (
@@ -196,9 +195,13 @@ describe('Registration verification API', () => {
 
     security.verifyOtp.mockReturnValue(true);
 
+    // Evaluate expiry using the supplied database time.
     security.isOtpExpired.mockImplementation(
-      (expiresAt: Date) =>
-        Date.now() >= expiresAt.getTime(),
+      (
+        expiresAt: Date,
+        now: Date = new Date(),
+      ) =>
+        now.getTime() >= expiresAt.getTime(),
     );
   });
 
@@ -284,6 +287,12 @@ describe('Registration verification API', () => {
     ).toBeLessThan(
       tx.registrationVerification.findUnique
         .mock.invocationCallOrder[0],
+    );
+
+    expect(
+      tx.$queryRaw.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      rateLimit.now.mock.invocationCallOrder[0],
     );
   });
 
@@ -651,6 +660,174 @@ describe('Registration verification API', () => {
       .not.toHaveBeenCalled();
 
     expect(emailService.sendRegistrationOtp)
+      .not.toHaveBeenCalled();
+  });
+
+  // Database-clock expiry and clock-skew protection.
+
+  it('should reject an OTP expired according to the database clock', async () => {
+    const expiresAt = new Date(
+      Date.now() + 600_000,
+    );
+
+    const databaseTime = new Date(
+      expiresAt.getTime() + 1000,
+    );
+
+    tx.registrationVerification.findUnique
+      .mockResolvedValue({
+        ...makeRegistration(),
+        expiresAt,
+      });
+
+    rateLimit.now.mockResolvedValueOnce(
+      databaseTime,
+    );
+
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .send(dto)
+      .expect(400);
+
+    expect(rateLimit.now)
+      .toHaveBeenCalledWith(tx);
+
+    expect(security.isOtpExpired)
+      .toHaveBeenCalledWith(
+        expiresAt,
+        databaseTime,
+      );
+
+    expect(security.verifyOtp)
+      .not.toHaveBeenCalled();
+
+    expect(tx.user.create)
+      .not.toHaveBeenCalled();
+
+    expect(tx.registrationVerification.update)
+      .not.toHaveBeenCalled();
+
+    expect(tx.registrationVerification.delete)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should accept a valid OTP according to the database clock', async () => {
+    const expiresAt = new Date(
+      Date.now() - 1000,
+    );
+
+    const databaseTime = new Date(
+      expiresAt.getTime() - 1000,
+    );
+
+    tx.registrationVerification.findUnique
+      .mockResolvedValue({
+        ...makeRegistration(),
+        expiresAt,
+      });
+
+    rateLimit.now.mockResolvedValueOnce(
+      databaseTime,
+    );
+
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .send(dto)
+      .expect(201);
+
+    expect(rateLimit.now)
+      .toHaveBeenCalledWith(tx);
+
+    expect(security.isOtpExpired)
+      .toHaveBeenCalledWith(
+        expiresAt,
+        databaseTime,
+      );
+
+    expect(security.verifyOtp)
+      .toHaveBeenCalledWith(
+        registrationId,
+        validOtp,
+        otpHash,
+      );
+
+    expect(tx.user.create)
+      .toHaveBeenCalledTimes(1);
+
+    expect(transactionCompleted)
+      .toHaveBeenCalledTimes(1);
+  });
+
+  it('should reject an OTP at the exact database expiry boundary', async () => {
+    const expiresAt = new Date(
+      Date.now() + 600_000,
+    );
+
+    tx.registrationVerification.findUnique
+      .mockResolvedValue({
+        ...makeRegistration(),
+        expiresAt,
+      });
+
+    rateLimit.now.mockResolvedValueOnce(
+      expiresAt,
+    );
+
+    await request(app.getHttpServer())
+      .post(endpoint)
+      .send(dto)
+      .expect(400);
+
+    expect(security.isOtpExpired)
+      .toHaveBeenCalledWith(
+        expiresAt,
+        expiresAt,
+      );
+
+    expect(security.verifyOtp)
+      .not.toHaveBeenCalled();
+
+    expect(tx.user.create)
+      .not.toHaveBeenCalled();
+
+    expect(tx.registrationVerification.update)
+      .not.toHaveBeenCalled();
+
+    expect(tx.registrationVerification.delete)
+      .not.toHaveBeenCalled();
+  });
+
+  it('should prevent verification when the database clock is unavailable', async () => {
+    rateLimit.now.mockRejectedValueOnce(
+      new Error('Database clock unavailable'),
+    );
+
+    const response = await request(
+      app.getHttpServer(),
+    )
+      .post(endpoint)
+      .send(dto)
+      .expect(500);
+
+    expect(response.body.message)
+      .toBe('Internal server error');
+
+    expect(security.isOtpExpired)
+      .not.toHaveBeenCalled();
+
+    expect(security.verifyOtp)
+      .not.toHaveBeenCalled();
+
+    expect(tx.user.create)
+      .not.toHaveBeenCalled();
+
+    expect(tx.registrationVerification.update)
+      .not.toHaveBeenCalled();
+
+    expect(tx.registrationVerification.delete)
+      .not.toHaveBeenCalled();
+
+    expect(transactionCompleted)
       .not.toHaveBeenCalled();
   });
 });

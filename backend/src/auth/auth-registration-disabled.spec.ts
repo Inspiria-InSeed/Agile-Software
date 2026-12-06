@@ -3,7 +3,10 @@ import {
   INestApplication,
   ValidationPipe,
 } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
+import {
+  Test,
+  TestingModule,
+} from '@nestjs/testing';
 import {
   DocumentBuilder,
   SwaggerModule,
@@ -14,7 +17,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { HttpExceptionFilter } from '../common/filters/http-exception.filter';
 import { GoogleAuthService } from './google-auth.service';
 
-describe('Public Google registration removal', () => {
+describe('Disabled registration API', () => {
   let app: INestApplication;
 
   let googleAuthService: GoogleAuthService;
@@ -33,13 +36,19 @@ describe('Public Google registration removal', () => {
   const verifyIdToken = jest.fn();
 
   const googleDto = {
-    idToken: 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl',
+    idToken:
+      'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl',
   };
 
   beforeAll(async () => {
     const moduleRef: TestingModule =
       await Test.createTestingModule({
-        imports: [AppModule],
+        imports: [
+          AppModule.forRoot({
+            NODE_ENV: 'development',
+            REGISTRATION_ENABLED: 'false',
+          }),
+        ],
       })
         .overrideProvider(PrismaService)
         .useValue(prisma)
@@ -147,7 +156,7 @@ describe('Public Google registration removal', () => {
     ).toBe('function');
   });
 
-  it('should keep manual registration isolated until security enforcement is completed', async () => {
+  it('should keep manual registration unavailable when registration is disabled', async () => {
     await request(app.getHttpServer())
       .post('/api/auth/register')
       .send({
@@ -162,7 +171,7 @@ describe('Public Google registration removal', () => {
       .not.toHaveBeenCalled();
   });
 
-  it('should keep verification and resend endpoints isolated', async () => {
+  it('should keep verification and resend endpoints unavailable when registration is disabled', async () => {
     const registrationId =
       '550e8400-e29b-41d4-a716-446655440000';
 
@@ -185,7 +194,7 @@ describe('Public Google registration removal', () => {
       .not.toHaveBeenCalled();
   });
 
-  it('should not expose registration endpoints in the main application Swagger document', () => {
+  it('should not expose disabled registration endpoints in Swagger', () => {
     const config = new DocumentBuilder()
       .setTitle('Agile Software API')
       .setVersion('1.0')

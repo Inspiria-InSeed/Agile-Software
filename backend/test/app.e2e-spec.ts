@@ -1,5 +1,12 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+
+import {
+  Test,
+  TestingModule,
+} from '@nestjs/testing';
+import {
+  INestApplication,
+  ValidationPipe,
+} from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
@@ -10,18 +17,27 @@ describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(PrismaService)
-      .useValue({})
-      .compile();
+    const moduleFixture: TestingModule =
+      await Test.createTestingModule({
+        imports: [
+          AppModule.forRoot({
+            NODE_ENV: 'test',
+            REGISTRATION_ENABLED: 'false',
+          }),
+        ],
+      })
+        .overrideProvider(PrismaService)
+        .useValue({})
+        .compile();
 
-    app = moduleFixture.createNestApplication();
+    app =
+      moduleFixture.createNestApplication();
 
     app.setGlobalPrefix('api');
 
-    app.useGlobalFilters(new HttpExceptionFilter());
+    app.useGlobalFilters(
+      new HttpExceptionFilter(),
+    );
 
     app.useGlobalPipes(
       new ValidationPipe({
@@ -47,8 +63,14 @@ describe('AppController (e2e)', () => {
       .expect(200)
       .expect({
         data: [
-          { id: 1, name: 'Sample Alpha' },
-          { id: 2, name: 'Sample Beta' },
+          {
+            id: 1,
+            name: 'Sample Alpha',
+          },
+          {
+            id: 2,
+            name: 'Sample Beta',
+          },
         ],
         meta: {
           page: 1,
@@ -64,7 +86,12 @@ describe('AppController (e2e)', () => {
       .get('/api/sample?search=alpha')
       .expect(200)
       .expect({
-        data: [{ id: 1, name: 'Sample Alpha' }],
+        data: [
+          {
+            id: 1,
+            name: 'Sample Alpha',
+          },
+        ],
         meta: {
           page: 1,
           limit: 10,
@@ -79,9 +106,16 @@ describe('AppController (e2e)', () => {
       .get('/api/sample?page=-1')
       .expect(400)
       .expect(({ body }) => {
-        expect(body.success).toBe(false);
-        expect(body.statusCode).toBe(400);
-        expect(body.message).toContain('page must not be less than 1');
+        expect(body.success)
+          .toBe(false);
+
+        expect(body.statusCode)
+          .toBe(400);
+
+        expect(body.message)
+          .toContain(
+            'page must not be less than 1',
+          );
       });
   });
 
