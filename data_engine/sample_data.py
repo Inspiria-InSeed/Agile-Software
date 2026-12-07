@@ -1,18 +1,14 @@
 
 import pandas as pd
-from datetime import date, timedelta
+import json
 
-from data_engine.analytics import (
-    calculate_sprint_metrics,
-    calculate_developer_workload,
-    calculate_priority_analysis,
-    calculate_overdue_tasks,
-    calculate_sprint_comparison
-)
+from datetime import date
+
+from data_engine.analytics import build_analysis_report
 
 
 # -----------------------------------------
-# 1. SAMPLE SPRINT TASK DATA
+# 1. SAMPLE PROJECT TASK DATA
 # -----------------------------------------
 
 tasks = [
@@ -25,7 +21,7 @@ tasks = [
         "status": "Completed",
         "priority": "High",
         "story_points": 5,
-        "due_date": date.today() - timedelta(days=3)
+        "due_date": date(2026, 11, 20)
     },
 
     {
@@ -36,7 +32,7 @@ tasks = [
         "status": "In Progress",
         "priority": "Medium",
         "story_points": 8,
-        "due_date": date.today() - timedelta(days=2)
+        "due_date": date(2026, 11, 25)
     },
 
     {
@@ -47,7 +43,7 @@ tasks = [
         "status": "Completed",
         "priority": "High",
         "story_points": 5,
-        "due_date": date.today() - timedelta(days=4)
+        "due_date": date(2026, 11, 22)
     },
 
     {
@@ -58,7 +54,7 @@ tasks = [
         "status": "Pending",
         "priority": "High",
         "story_points": 3,
-        "due_date": date.today() - timedelta(days=1)
+        "due_date": date(2026, 11, 26)
     },
 
     {
@@ -69,7 +65,7 @@ tasks = [
         "status": "Completed",
         "priority": "Medium",
         "story_points": 5,
-        "due_date": date.today() + timedelta(days=2)
+        "due_date": date(2026, 11, 28)
     },
 
     {
@@ -80,104 +76,125 @@ tasks = [
         "status": "In Progress",
         "priority": "Low",
         "story_points": 3,
-        "due_date": date.today() + timedelta(days=3)
+        "due_date": date(2026, 11, 30)
     }
+
 ]
 
 
 # -----------------------------------------
-# 2. CREATE PANDAS DATAFRAME
+# 2. CREATE DATAFRAME
 # -----------------------------------------
 
 df = pd.DataFrame(tasks)
 
-print("\nSPRINT TASK DATA")
+print("\n========== PROJECT TASK DATA ==========")
+
 print(df.to_string(index=False))
 
-print("\nTotal tasks:", len(df))
+print("\nTotal Tasks:", len(df))
 
 
 # -----------------------------------------
-# 3. BASIC SPRINT PERFORMANCE
+# 3. GENERATE COMPLETE ANALYSIS
 # -----------------------------------------
 
-print("\nSPRINT PERFORMANCE")
+report = build_analysis_report(df)
 
-for sprint in df["sprint"].unique():
 
-    sprint_data = df[df["sprint"] == sprint]
+# -----------------------------------------
+# 4. DISPLAY PROJECT SUMMARY
+# -----------------------------------------
 
-    total_tasks = len(sprint_data)
+print("\n========== PROJECT SUMMARY ==========")
 
-    completed_tasks = len(
-        sprint_data[sprint_data["status"] == "Completed"]
+print(
+    json.dumps(
+        report["project_summary"],
+        indent=4
     )
+)
 
-    completion_rate = (
-        completed_tasks / total_tasks * 100
-        if total_tasks > 0 else 0
+
+# -----------------------------------------
+# 5. DISPLAY SPRINT PERFORMANCE
+# -----------------------------------------
+
+print("\n========== SPRINT PERFORMANCE ==========")
+
+print(
+    json.dumps(
+        report["sprint_performance"],
+        indent=4
     )
-
-    print("\n", sprint)
-    print("Total Tasks:", total_tasks)
-    print("Completed Tasks:", completed_tasks)
-    print("Completion Rate:", round(completion_rate, 2), "%")
+)
 
 
 # -----------------------------------------
-# 4. SPRINT ANALYSIS
+# 6. DISPLAY DEVELOPER WORKLOAD
 # -----------------------------------------
 
-results = calculate_sprint_metrics(df)
+print("\n========== DEVELOPER WORKLOAD ==========")
 
-print("\nSPRINT ANALYSIS RESULTS")
-
-for result in results:
-    print(result)
-
-
-# -----------------------------------------
-# 5. DEVELOPER WORKLOAD ANALYSIS
-# -----------------------------------------
-
-workload = calculate_developer_workload(df)
-
-print("\nDEVELOPER WORKLOAD ANALYSIS")
-
-for developer in workload:
-    print(developer)
+print(
+    json.dumps(
+        report["developer_workload"],
+        indent=4
+    )
+)
 
 
 # -----------------------------------------
-# 6. PRIORITY ANALYSIS
+# 7. DISPLAY PRIORITY ANALYSIS
 # -----------------------------------------
 
-priority_results = calculate_priority_analysis(df)
+print("\n========== PRIORITY ANALYSIS ==========")
 
-print("\nPRIORITY ANALYSIS")
-
-for result in priority_results:
-    print(result)
+print(
+    json.dumps(
+        report["priority_analysis"],
+        indent=4
+    )
+)
 
 
 # -----------------------------------------
-# 7. OVERDUE TASK ANALYSIS
+# 8. DISPLAY OVERDUE TASKS
 # -----------------------------------------
 
-overdue = calculate_overdue_tasks(df)
+print("\n========== OVERDUE TASK ANALYSIS ==========")
 
-print("\nOVERDUE TASK ANALYSIS")
+print(
+    json.dumps(
+        report["overdue_task_analysis"],
+        indent=4
+    )
+)
 
-print("Total Overdue Tasks:", len(overdue))
 
-for task in overdue:
-    print(task)
+# -----------------------------------------
+# 9. DISPLAY SPRINT COMPARISON
+# -----------------------------------------
 
-# SPRINT COMPARISON ANALYSIS
+print("\n========== SPRINT COMPARISON ==========")
 
-comparison = calculate_sprint_comparison(df)
+print(
+    json.dumps(
+        report["sprint_comparison"],
+        indent=4
+    )
+)
 
-print("\nSPRINT COMPARISON ANALYSIS")
 
-for key, value in comparison.items():
-    print(key, ":", value)
+# -----------------------------------------
+# 10. COMPLETE JSON OUTPUT
+# -----------------------------------------
+
+print("\n========== COMPLETE AI INTEGRATION OUTPUT ==========")
+
+print(
+    json.dumps(
+        report,
+        indent=4
+    )
+)

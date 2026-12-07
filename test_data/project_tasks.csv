@@ -1,0 +1,8 @@
+
+task_id,task_name,assigned_to,sprint,status,priority,story_points,due_date
+1,Login Page,Aarav,Sprint 1,Completed,High,5,2026-11-20
+2,Dashboard Design,Priya,Sprint 1,In Progress,Medium,8,2026-11-25
+3,Database Setup,Rahul,Sprint 1,Completed,High,5,2026-11-22
+4,API Integration,Aarav,Sprint 1,Pending,High,3,2026-11-26
+5,Testing,Priya,Sprint 2,Completed,Medium,5,2026-11-28
+6,Bug Fixing,Rahul,Sprint 2,In Progress,Low,3,2026-11-30

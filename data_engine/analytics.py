@@ -1,64 +1,64 @@
-import pandas as pd
-def calculate_sprint_metrics(df):
 
+from datetime import date
+
+
+# -----------------------------------------
+# 1. SPRINT PERFORMANCE ANALYSIS
+# -----------------------------------------
+
+def calculate_sprint_metrics(df):
     sprint_results = []
 
-    # Get all unique sprint names
-    sprints = df["sprint"].unique()
+    if df.empty:
+        return sprint_results
 
-    for sprint in sprints:
+    for sprint in df["sprint"].dropna().unique():
 
-        # Filter tasks for the current sprint
         sprint_data = df[df["sprint"] == sprint]
 
-        # Count tasks
         total_tasks = len(sprint_data)
 
-        completed_tasks = len(
-            sprint_data[sprint_data["status"] == "Completed"]
-        )
+        completed_data = sprint_data[
+            sprint_data["status"] == "Completed"
+        ]
 
-        in_progress_tasks = len(
-            sprint_data[sprint_data["status"] == "In Progress"]
-        )
+        in_progress_data = sprint_data[
+            sprint_data["status"] == "In Progress"
+        ]
 
-        pending_tasks = len(
-            sprint_data[sprint_data["status"] == "Pending"]
-        )
+        pending_data = sprint_data[
+            sprint_data["status"] == "Pending"
+        ]
 
-        # Calculate task completion percentage
-        completion_rate = (
-            completed_tasks / total_tasks * 100
-            if total_tasks > 0 else 0
-        )
+        completed_tasks = len(completed_data)
+        in_progress_tasks = len(in_progress_data)
+        pending_tasks = len(pending_data)
 
-        # Calculate story points
         total_story_points = int(
-            sprint_data["story_points"].sum()
+            sprint_data["story_points"].fillna(0).sum()
         )
 
         completed_story_points = int(
-            sprint_data[
-                sprint_data["status"] == "Completed"
-            ]["story_points"].sum()
+            completed_data["story_points"].fillna(0).sum()
         )
 
-        # Calculate story point completion percentage
+        completion_rate = (
+            completed_tasks / total_tasks * 100
+            if total_tasks else 0
+        )
+
         story_point_completion_rate = (
             completed_story_points / total_story_points * 100
-            if total_story_points > 0 else 0
+            if total_story_points else 0
         )
 
-        # Store sprint results
         sprint_results.append({
-
-            "sprint": sprint,
-            "total_tasks": total_tasks,
-            "completed_tasks": completed_tasks,
-            "in_progress_tasks": in_progress_tasks,
-            "pending_tasks": pending_tasks,
+            "sprint": str(sprint),
+            "total_tasks": int(total_tasks),
+            "completed_tasks": int(completed_tasks),
+            "in_progress_tasks": int(in_progress_tasks),
+            "pending_tasks": int(pending_tasks),
             "completion_rate": round(completion_rate, 2),
-
             "total_story_points": total_story_points,
             "completed_story_points": completed_story_points,
             "story_point_completion_rate": round(
@@ -69,197 +69,215 @@ def calculate_sprint_metrics(df):
     return sprint_results
 
 
-# ------------------------------------------------
-# DEVELOPER WORKLOAD ANALYSIS
-# ------------------------------------------------
+# -----------------------------------------
+# 2. DEVELOPER WORKLOAD ANALYSIS
+# -----------------------------------------
 
 def calculate_developer_workload(df):
+    workload_results = []
 
-    developer_results = []
+    if df.empty:
+        return workload_results
 
-    # Get unique developer names
-    developers = df["assigned_to"].unique()
+    for developer in df["assigned_to"].dropna().unique():
 
-    for developer in developers:
-
-        # Filter tasks assigned to this developer
         developer_data = df[
             df["assigned_to"] == developer
         ]
 
-        # Count total tasks
-        total_tasks = len(developer_data)
-
-        # Count completed tasks
-        completed_tasks = len(
-            developer_data[
-                developer_data["status"] == "Completed"
-            ]
-        )
-
-        # Count pending tasks
-        pending_tasks = len(
-            developer_data[
-                developer_data["status"] == "Pending"
-            ]
-        )
-
-        # Count in-progress tasks
-        in_progress_tasks = len(
-            developer_data[
-                developer_data["status"] == "In Progress"
-            ]
-        )
-
-        # Store developer results
-        developer_results.append({
-
-            "developer": developer,
-            "total_tasks": total_tasks,
-            "completed_tasks": completed_tasks,
-            "pending_tasks": pending_tasks,
-            "in_progress_tasks": in_progress_tasks
-
+        workload_results.append({
+            "developer": str(developer),
+            "total_tasks": int(len(developer_data)),
+            "completed_tasks": int(
+                len(developer_data[
+                    developer_data["status"] == "Completed"
+                ])
+            ),
+            "pending_tasks": int(
+                len(developer_data[
+                    developer_data["status"] == "Pending"
+                ])
+            ),
+            "in_progress_tasks": int(
+                len(developer_data[
+                    developer_data["status"] == "In Progress"
+                ])
+            )
         })
 
-    return developer_results
+    return workload_results
+
+
+# -----------------------------------------
+# 3. PRIORITY ANALYSIS
+# -----------------------------------------
 
 def calculate_priority_analysis(df):
-
     priority_results = []
 
-    # Get all unique priorities
-    priorities = df["priority"].unique()
+    if df.empty:
+        return priority_results
 
-    for priority in priorities:
+    for priority in df["priority"].dropna().unique():
 
-        # Filter tasks by priority
-        priority_data = df[df["priority"] == priority]
+        priority_data = df[
+            df["priority"] == priority
+        ]
 
-        total_tasks = len(priority_data)
-
-        completed_tasks = len(
-            priority_data[priority_data["status"] == "Completed"]
-        )
-
-        pending_tasks = len(
-            priority_data[priority_data["status"] == "Pending"]
-        )
-
-        in_progress_tasks = len(
-            priority_data[priority_data["status"] == "In Progress"]
-        )
-
-        # Store results
         priority_results.append({
-            "priority": priority,
-            "total_tasks": total_tasks,
-            "completed_tasks": completed_tasks,
-            "pending_tasks": pending_tasks,
-            "in_progress_tasks": in_progress_tasks
+            "priority": str(priority),
+            "total_tasks": int(len(priority_data)),
+            "completed_tasks": int(
+                len(priority_data[
+                    priority_data["status"] == "Completed"
+                ])
+            ),
+            "pending_tasks": int(
+                len(priority_data[
+                    priority_data["status"] == "Pending"
+                ])
+            ),
+            "in_progress_tasks": int(
+                len(priority_data[
+                    priority_data["status"] == "In Progress"
+                ])
+            )
         })
 
     return priority_results
 
-def calculate_overdue_tasks(df):
 
-    from datetime import date
+# -----------------------------------------
+# 4. OVERDUE TASK ANALYSIS
+# -----------------------------------------
 
-    # Get today's date
-    today = date.today()
+def calculate_overdue_tasks(df, today=None):
 
-    # Convert due_date column into date format
-    df["due_date"] = pd.to_datetime(
-        df["due_date"]
-    ).dt.date
+    if today is None:
+        today = date.today()
 
-    # Find tasks that are overdue and not completed
-    overdue_data = df[
-        (df["due_date"] < today) &
-        (df["status"] != "Completed")
-    ]
+    overdue_results = []
 
-    # Convert results into a list of dictionaries
-    overdue_tasks = overdue_data[
-        ["task_name", "assigned_to", "sprint",
-         "status", "due_date"]
-    ].to_dict(orient="records")
+    if df.empty:
+        return overdue_results
 
-    return overdue_tasks
+    for _, task in df.iterrows():
 
+        due_date = task["due_date"]
+
+        if due_date is None or str(due_date) == "NaT":
+            continue
+
+        if hasattr(due_date, "date"):
+            due_date = due_date.date()
+
+        if (
+            due_date < today
+            and task["status"] != "Completed"
+        ):
+            overdue_results.append({
+                "task_id": int(task["task_id"]),
+                "task_name": str(task["task_name"]),
+                "assigned_to": str(task["assigned_to"]),
+                "sprint": str(task["sprint"]),
+                "status": str(task["status"]),
+                "due_date": due_date.isoformat()
+            })
+
+    return overdue_results
+
+
+# -----------------------------------------
+# 5. SPRINT COMPARISON
+# -----------------------------------------
 
 def calculate_sprint_comparison(df):
 
-    comparison_results = []
+    sprint_metrics = calculate_sprint_metrics(df)
 
-    # Get all sprint names
-    sprints = df["sprint"].dropna().unique()
+    if not sprint_metrics:
+        return {
+            "sprint_metrics": [],
+            "highest_completion_rate": None,
+            "most_completed_story_points": None,
+            "most_pending_tasks": None
+        }
 
-    # Calculate metrics for each sprint
-    for sprint in sprints:
-
-        sprint_data = df[df["sprint"] == sprint]
-
-        total_tasks = len(sprint_data)
-
-        completed_tasks = len(
-            sprint_data[sprint_data["status"] == "Completed"]
-        )
-
-        pending_tasks = len(
-            sprint_data[sprint_data["status"] == "Pending"]
-        )
-
-        total_story_points = int(
-            sprint_data["story_points"].sum()
-        )
-
-        completed_story_points = int(
-            sprint_data[
-                sprint_data["status"] == "Completed"
-            ]["story_points"].sum()
-        )
-
-        completion_rate = (
-            completed_tasks / total_tasks * 100
-            if total_tasks > 0 else 0
-        )
-
-        comparison_results.append({
-            "sprint": sprint,
-            "total_tasks": total_tasks,
-            "completed_tasks": completed_tasks,
-            "pending_tasks": pending_tasks,
-            "completion_rate": round(completion_rate, 2),
-            "total_story_points": total_story_points,
-            "completed_story_points": completed_story_points
-        })
-
-    # Check whether at least two sprints exist
-    if len(comparison_results) < 2:
-        return {"message": "At least two sprints are required."}
-
-    # Find sprint with highest completion rate
-    best_completion = max(
-        comparison_results,
+    highest_completion = max(
+        sprint_metrics,
         key=lambda x: x["completion_rate"]
     )
 
-    # Find sprint with most completed story points
-    best_story_points = max(
-        comparison_results,
+    highest_story_points = max(
+        sprint_metrics,
         key=lambda x: x["completed_story_points"]
     )
 
-    # Find sprint with most pending tasks
-    most_pending = max(
-        comparison_results,
+    highest_pending = max(
+        sprint_metrics,
         key=lambda x: x["pending_tasks"]
     )
 
     return {
-        "sprint_metrics": comparison_results,
-        "highest_completion_rate": best_completion["sprint"],
-        "most_completed_story_points": best_story_points["sprint"],
-        "most_pending_tasks": most_pending["sprint"]
+        "sprint_metrics": sprint_metrics,
+        "highest_completion_rate": highest_completion["sprint"],
+        "most_completed_story_points": highest_story_points["sprint"],
+        "most_pending_tasks": highest_pending["sprint"]
     }
+
+
+# -----------------------------------------
+# 6. COMPLETE ANALYSIS REPORT
+# -----------------------------------------
+
+def build_analysis_report(df, today=None):
+
+    sprint_metrics = calculate_sprint_metrics(df)
+
+    developer_workload = calculate_developer_workload(df)
+
+    priority_analysis = calculate_priority_analysis(df)
+
+    overdue_tasks = calculate_overdue_tasks(df, today)
+
+    sprint_comparison = calculate_sprint_comparison(df)
+
+    total_tasks = int(len(df))
+
+    completed_tasks = int(
+        len(df[df["status"] == "Completed"])
+    ) if not df.empty else 0
+
+    overall_completion_rate = (
+        completed_tasks / total_tasks * 100
+        if total_tasks else 0
+    )
+
+    report = {
+        "project_summary": {
+            "total_tasks": total_tasks,
+            "completed_tasks": completed_tasks,
+            "pending_tasks": int(
+                len(df[df["status"] == "Pending"])
+            ) if not df.empty else 0,
+            "in_progress_tasks": int(
+                len(df[df["status"] == "In Progress"])
+            ) if not df.empty else 0,
+            "overdue_tasks": len(overdue_tasks),
+            "overall_completion_rate": round(
+                overall_completion_rate, 2
+            )
+        },
+
+        "sprint_performance": sprint_metrics,
+
+        "developer_workload": developer_workload,
+
+        "priority_analysis": priority_analysis,
+
+        "overdue_task_analysis": overdue_tasks,
+
+        "sprint_comparison": sprint_comparison
+    }
+
+    return report
