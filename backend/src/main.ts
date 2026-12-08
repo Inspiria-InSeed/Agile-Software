@@ -1,4 +1,3 @@
-
 import 'dotenv/config';
 import {
   DocumentBuilder,
@@ -7,12 +6,23 @@ import {
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
-import { HttpExceptionFilter } from './common/filters/http-exception.filter';
-import { isRegistrationEnabled } from './config/registration-activation.config';
+import {
+  HttpExceptionFilter,
+} from './common/filters/http-exception.filter';
+import {
+  isRegistrationEnabled,
+} from './config/registration-activation.config';
+import {
+  isLoginEnabled,
+  getLoginAllowedOrigins,
+} from './config/login-activation.config';
 
 async function bootstrap() {
   const registrationEnabled =
     isRegistrationEnabled();
+
+  const loginEnabled =
+    isLoginEnabled();
 
   const app = await NestFactory.create(
     AppModule.forRoot(),
@@ -20,12 +30,21 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
 
-  app.enableCors({
-    origin: (process.env.CORS_ORIGINS ?? '')
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean),
-  });
+  app.enableShutdownHooks();
+
+  if (loginEnabled) {
+    app.enableCors({
+      origin: getLoginAllowedOrigins(),
+      credentials: true,
+    });
+  } else {
+    app.enableCors({
+      origin: (process.env.CORS_ORIGINS ?? '')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    });
+  }
 
   app.useGlobalFilters(
     new HttpExceptionFilter(),
@@ -39,18 +58,29 @@ async function bootstrap() {
     }),
   );
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Agile Software API')
-    .setDescription(
-      'API documentation for Agile Software',
-    )
-    .setVersion('1.0')
-    .build();
+  const swaggerBuilder =
+    new DocumentBuilder()
+      .setTitle('Agile Software API')
+      .setDescription(
+        'API documentation for Agile Software',
+      )
+      .setVersion('1.0');
+
+  if (loginEnabled) {
+    swaggerBuilder.addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+      },
+      'access-token',
+    );
+  }
 
   const swaggerDocument =
     SwaggerModule.createDocument(
       app,
-      swaggerConfig,
+      swaggerBuilder.build(),
     );
 
   SwaggerModule.setup(
@@ -61,8 +91,7 @@ async function bootstrap() {
 
   const port = process.env.PORT ?? 3000;
 
-  // Restrict development registration to the local machine.
-  if (registrationEnabled) {
+  if (registrationEnabled || loginEnabled) {
     await app.listen(port, '127.0.0.1');
   } else {
     await app.listen(port);

@@ -1,4 +1,3 @@
-
 import {
   Module,
   DynamicModule,
@@ -6,10 +5,18 @@ import {
 import { PrismaModule } from './prisma/prisma.module';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
-import { RegistrationModule } from './auth/registration.module';
+import {
+  RegistrationModule,
+} from './auth/registration.module';
+import { LoginModule } from './auth/login.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { isRegistrationEnabled } from './config/registration-activation.config';
+import {
+  isRegistrationEnabled,
+} from './config/registration-activation.config';
+import {
+  isLoginEnabled,
+} from './config/login-activation.config';
 
 @Module({
   imports: [
@@ -30,9 +37,18 @@ export class AppModule {
   ): DynamicModule {
     return {
       module: AppModule,
-      imports: isRegistrationEnabled(env)
-        ? [RegistrationModule]
-        : [],
+      imports: [
+        ...(
+          isRegistrationEnabled(env)
+            ? [RegistrationModule]
+            : []
+        ),
+        ...(
+          isLoginEnabled(env)
+            ? [LoginModule]
+            : []
+        ),
+      ],
     };
   }
 }
