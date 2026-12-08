@@ -573,3 +573,13 @@ model RegistrationRateEvent {
   @@index([occurredAt], map: "idx_registration_rate_events_time")
   @@map("registration_rate_events")
 }
+
+model AuthRateEvent {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  keyHash    String   @map("key_hash")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  @@index([keyHash, occurredAt], map: "idx_auth_rate_events_key_time")
+  @@index([occurredAt], map: "idx_auth_rate_events_time")
+  @@map("auth_rate_events")
+}
