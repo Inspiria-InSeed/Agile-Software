@@ -11,6 +11,9 @@ import {
 import type {
   VerifiedPasswordIdentity,
 } from './password-auth.service';
+import type {
+  GoogleUserIdentity,
+} from './google-auth.service';
 import { TokenService } from './token.service';
 import type {
   IssuedAccessToken,
@@ -35,6 +38,17 @@ export interface CreatedLoginSession {
   refreshExpiresAt: Date;
 }
 
+type SessionIdentity =
+  | ({
+      method: 'password';
+    } & VerifiedPasswordIdentity)
+  | ({
+      method: 'google';
+    } & Pick<
+      GoogleUserIdentity,
+      'googleSubject' | 'email'
+    >);
+
 @Injectable()
 export class SessionService {
   constructor(
@@ -45,39 +59,89 @@ export class SessionService {
   async createPasswordSession(
     identity: VerifiedPasswordIdentity,
   ): Promise<CreatedLoginSession> {
+    return this.createSession({
+      method: 'password',
+      userId: identity.userId,
+      email: identity.email,
+      credentialFingerprint:
+        identity.credentialFingerprint,
+    });
+  }
+
+  async createGoogleSession(
+    identity: GoogleUserIdentity,
+  ): Promise<CreatedLoginSession> {
+    if (
+      !identity.googleSubject ||
+      !identity.email ||
+      identity.googleSubject.includes('\u0000') ||
+      identity.email.includes('\u0000') ||
+      /[\uD800-\uDFFF]/u.test(
+        identity.googleSubject,
+      ) ||
+      /[\uD800-\uDFFF]/u.test(identity.email)
+    ) {
+      throw this.invalidCredentials('google');
+    }
+
+    return this.createSession({
+      method: 'google',
+      googleSubject: identity.googleSubject,
+      email: identity.email,
+    });
+  }
+
+  private async createSession(
+    identity: SessionIdentity,
+  ): Promise<CreatedLoginSession> {
     return this.prisma.$transaction(
       async (tx) => {
-        // Prevent concurrent account modifications
-        // while creating the authentication session.
-        const lockedRows = await tx.$queryRaw<
-          { id: string }[]
-        >`
-          SELECT "id"
-          FROM "public"."users"
-          WHERE "id" = ${identity.userId}::uuid
-          FOR UPDATE
-        `;
+        // Lock the account using its trusted
+        // authentication identifier.
+        const lockedRows =
+          identity.method === 'password'
+            ? await tx.$queryRaw<
+                { id: string }[]
+              >`
+                SELECT "id"
+                FROM "public"."users"
+                WHERE "id" = ${identity.userId}::uuid
+                FOR UPDATE
+              `
+            : await tx.$queryRaw<
+                { id: string }[]
+              >`
+                SELECT "id"
+                FROM "public"."users"
+                WHERE "google_subject" =
+                  ${identity.googleSubject}
+                FOR UPDATE
+              `;
 
         if (lockedRows.length !== 1) {
-          throw this.invalidCredentials();
+          throw this.invalidCredentials(
+            identity.method,
+          );
         }
 
-        // Recheck account state after obtaining the lock.
         const account =
           await tx.user.findUnique({
             where: {
-              id: identity.userId,
+              id: lockedRows[0].id,
             },
             select: {
               id: true,
               name: true,
               email: true,
               passwordHash: true,
+              googleSubject: true,
               globalRole: true,
               status: true,
             },
           });
 
+        // Both authentication methods require
+        // an existing, active, authorized account.
         if (
           !account ||
           account.email !== identity.email ||
@@ -85,39 +149,58 @@ export class SessionService {
           (
             account.globalRole !== 'STUDENT' &&
             account.globalRole !== 'TEACHER'
-          ) ||
-          !account.passwordHash
+          )
         ) {
-          throw this.invalidCredentials();
-        }
-
-        // Refuse session creation if the password
-        // changed after successful authentication.
-        const currentFingerprint =
-          getPasswordCredentialFingerprint(
-            account.passwordHash,
+          throw this.invalidCredentials(
+            identity.method,
           );
-
-        if (
-          currentFingerprint !==
-          identity.credentialFingerprint
-        ) {
-          throw this.invalidCredentials();
         }
 
-        // Obtain the authoritative database time
-        // after acquiring the account lock.
-        const clockRows = await tx.$queryRaw<
-          { now: Date }[]
-        >`
-          SELECT clock_timestamp() AS "now"
-        `;
+        if (identity.method === 'password') {
+          // Recheck the password credentials
+          // after obtaining the account lock.
+          if (
+            account.id !== identity.userId ||
+            !account.passwordHash ||
+            getPasswordCredentialFingerprint(
+              account.passwordHash,
+            ) !== identity.credentialFingerprint
+          ) {
+            throw this.invalidCredentials(
+              'password',
+            );
+          }
+        } else {
+          // Never link accounts automatically
+          // or authenticate using email alone.
+          if (
+            !account.googleSubject ||
+            account.googleSubject !==
+              identity.googleSubject
+          ) {
+            throw this.invalidCredentials(
+              'google',
+            );
+          }
+        }
 
-        const issuedAt = clockRows[0]?.now;
+        // Use the database clock after acquiring
+        // the account lock.
+        const clockRows =
+          await tx.$queryRaw<
+            { now: Date }[]
+          >`
+            SELECT clock_timestamp() AS "now"
+          `;
+
+        const issuedAt =
+          clockRows[0]?.now;
 
         if (
           !(issuedAt instanceof Date) ||
-          !Number.isFinite(issuedAt.getTime())
+          !Number.isFinite(
+            issuedAt.getTime(),
+          )
         ) {
           throw new Error(
             'Unable to obtain database issuance time',
@@ -136,7 +219,8 @@ export class SessionService {
             issuedAt,
           );
 
-        // Store only the refresh token hash.
+        // Persist only the refresh token hash
+        // and session metadata.
         await tx.authSession.create({
           data: {
             id: sessionId,
@@ -151,7 +235,7 @@ export class SessionService {
           },
         });
 
-        // If signing fails, the transaction rolls back.
+        // Signing failures abort the transaction.
         const access =
           await this.tokenService.issueAccessToken(
             account.id,
@@ -168,15 +252,13 @@ export class SessionService {
           status: 'ACTIVE',
         };
 
-        // The response is safe for JSON serialization.
-        // The refresh token must be delivered separately
-        // through the authentication cookie.
         return {
           response: {
             ...access,
             user,
           },
-          refreshToken: refresh.refreshToken,
+          refreshToken:
+            refresh.refreshToken,
           refreshExpiresAt: expiresAt,
         };
       },
@@ -188,9 +270,13 @@ export class SessionService {
     );
   }
 
-  private invalidCredentials(): UnauthorizedException {
+  private invalidCredentials(
+    method: 'password' | 'google',
+  ): UnauthorizedException {
     return new UnauthorizedException(
-      'Invalid email or password',
+      method === 'password'
+        ? 'Invalid email or password'
+        : 'Invalid Google credentials',
     );
   }
 }
