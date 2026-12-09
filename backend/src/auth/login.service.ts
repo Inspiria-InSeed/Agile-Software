@@ -1,4 +1,3 @@
-
 import {
   Injectable,
   UnauthorizedException,
@@ -140,5 +139,24 @@ export class LoginService {
       authorization,
       dto,
     );
+  }
+
+  // T014: rotate the refresh token.
+  async refresh(
+    refreshToken: string | undefined,
+  ): Promise<CreatedLoginSession> {
+    return this.sessions.refreshSession(refreshToken);
+  }
+
+  // T014: end the session that owns this refresh token.
+  async logout(
+    refreshToken: string | undefined,
+  ): Promise<void> {
+    await this.sessions.revokeSession(refreshToken);
+  }
+  
+  // T014: end every session of this user (logout of all devices).
+  async logoutAll(userId: string): Promise<void> {
+    await this.sessions.revokeAllSessions(userId);
   }
 }

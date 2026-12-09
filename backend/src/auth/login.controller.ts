@@ -4,20 +4,23 @@ import {
   Body,
   Headers,
   Header,
+  Req,
   Res,
   HttpCode,
   HttpStatus,
   UseGuards,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiOkResponse,
+  ApiNoContentResponse,
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { LoginService } from './login.service';
 import {
   AuthRateLimitGuard,
@@ -36,6 +39,9 @@ import type {
 import type {
   GoogleLinkResponse,
 } from './google-link.service';
+import type {
+  VerifiedAccessIdentity,
+} from './access-token-verification.service';
 
 export const REFRESH_COOKIE_NAME =
   'refresh_token';
@@ -159,6 +165,94 @@ export class LoginController {
     );
   }
 
+  // T014: rotate the refresh token.
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Rotate the refresh token and issue a new access token',
+  })
+  @ApiOkResponse({
+    description:
+      'Access token and account details. The rotated refresh token is delivered through an HttpOnly cookie.',
+  })
+  async refresh(
+    @Req() request: Request,
+    @Res({ passthrough: true })
+    response: Response,
+  ): Promise<LoginResponse> {
+    let result: CreatedLoginSession;
+
+    try {
+      result = await this.loginService.refresh(
+        this.readRefreshCookie(request),
+      );
+    } catch (error) {
+      // A rejected refresh token is useless: remove it from the
+      // browser (Decision 3). Other errors keep the cookie,
+      // because the token may still be valid.
+      if (error instanceof UnauthorizedException) {
+        this.clearRefreshCookie(response);
+      }
+
+      throw error;
+    }
+
+    return this.deliverCredentials(response, result);
+  }
+
+  // T014: end the current session.
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'End the current session and clear the refresh token cookie',
+  })
+  @ApiNoContentResponse({
+    description: 'Logged out. The refresh token cookie is cleared.',
+  })
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true })
+    response: Response,
+  ): Promise<void> {
+    // Clear the cookie first, so the browser is logged out
+    // even if revoking the session fails (Decision 7).
+    this.clearRefreshCookie(response);
+
+    await this.loginService.logout(
+      this.readRefreshCookie(request),
+    );
+  }
+  
+  // T014: end every session of the authenticated user.
+  @Post('logout-all')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(AuthGuard('login-access'))
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'End every session of the authenticated user (logout of all devices)',
+  })
+  @ApiNoContentResponse({
+    description: 'All sessions revoked. The refresh token cookie is cleared.',
+  })
+  async logoutAll(
+    @Req() request: Request,
+    @Res({ passthrough: true })
+    response: Response,
+  ): Promise<void> {
+    // Clear this browser's cookie first, like logout.
+    this.clearRefreshCookie(response);
+
+    // The login-access guard has verified the access token and
+    // put the identity on request.user. The user ID is never
+    // taken from the request body.
+    const identity = request.user as VerifiedAccessIdentity;
+
+    await this.loginService.logoutAll(identity.userId);
+  }
+
   private deliverCredentials(
     response: Response,
     result: CreatedLoginSession,
@@ -178,5 +272,27 @@ export class LoginController {
 
     // Never serialize the internal session result.
     return result.response;
+  }
+
+  private readRefreshCookie(
+    request: Request,
+  ): string | undefined {
+    // cookie-parser fills request.cookies; treat anything
+    // other than a string as "no cookie".
+    const value: unknown =
+      request.cookies?.[REFRESH_COOKIE_NAME];
+
+    return typeof value === 'string' ? value : undefined;
+  }
+
+  private clearRefreshCookie(response: Response): void {
+    // The name and options must match deliverCredentials,
+    // or the browser will not delete the cookie.
+    response.clearCookie(REFRESH_COOKIE_NAME, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV !== 'development',
+      sameSite: 'strict',
+      path: REFRESH_COOKIE_PATH,
+    });
   }
 }
