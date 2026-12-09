@@ -114,10 +114,7 @@ export class SessionService {
     refreshToken: string | undefined,
   ): Promise<CreatedLoginSession> {
     // Reject malformed tokens before any database work.
-    if (
-      typeof refreshToken !== 'string' ||
-      !REFRESH_TOKEN_PATTERN.test(refreshToken)
-    ) {
+    if (!this.isWellFormedRefreshToken(refreshToken)) {
       throw this.invalidRefreshSession();
     }
 
@@ -270,9 +267,47 @@ export class SessionService {
     if (outcome.kind === 'reused') {
       throw this.invalidRefreshSession();
     }
+    
 
     return outcome.session;
   }
+
+    async revokeSession(
+    refreshToken: string | undefined,
+  ): Promise<void> {
+    // Logout never fails: a missing or malformed token
+    // simply has nothing to revoke (Decision 7).
+    if (!this.isWellFormedRefreshToken(refreshToken)) {
+      return;
+    }
+
+    const sessionId = refreshToken.slice(0, 36);
+    const refreshHash =
+      this.tokenService.hashRefreshToken(refreshToken);
+
+    // One atomic statement. Only the current token can end its
+    // session, and an earlier logout time is never overwritten.
+    await this.prisma.$executeRaw`
+      UPDATE "public"."auth_sessions"
+      SET "revoked_at" = clock_timestamp()
+      WHERE "id" = ${sessionId}::uuid
+        AND "refresh_hash" = ${refreshHash}
+        AND "revoked_at" IS NULL
+    `;
+  }
+
+    async revokeAllSessions(userId: string): Promise<void> {
+    // Logout of all devices (Decision 8). The caller has already
+    // been authenticated with an access token, so the user ID is
+    // trusted. Earlier logout times are never overwritten.
+    await this.prisma.$executeRaw`
+      UPDATE "public"."auth_sessions"
+      SET "revoked_at" = clock_timestamp()
+      WHERE "user_id" = ${userId}::uuid
+        AND "revoked_at" IS NULL
+    `;
+  }
+
   private async createSession(
     identity: SessionIdentity,
   ): Promise<CreatedLoginSession> {
@@ -465,6 +500,15 @@ export class SessionService {
     // One generic message for every refresh failure (Decision 3).
     return new UnauthorizedException(
       'Invalid or expired refresh session',
+    );
+  }
+    // True when the value has the exact refresh-token format.
+  private isWellFormedRefreshToken(
+    refreshToken: string | undefined,
+  ): refreshToken is string {
+    return (
+      typeof refreshToken === 'string' &&
+      REFRESH_TOKEN_PATTERN.test(refreshToken)
     );
   }
 }

@@ -43,8 +43,14 @@ describe('SessionService refresh and logout', () => {
   // throwing, i.e. when Prisma would COMMIT instead of roll back.
   const transactionCommitted = jest.fn();
 
+    // Fake prisma.$executeRaw: returns how many rows were changed.
+  const executeRaw = jest.fn<
+    (query: TemplateStringsArray, ...values: unknown[]) => Promise<number>
+  >();
+
   const prisma = {
     $transaction: transaction,
+    $executeRaw: executeRaw,
   } as unknown as PrismaService;
 
   let tokenService: TokenService;
@@ -292,5 +298,83 @@ describe('SessionService refresh and logout', () => {
         expect(tx.authSession.update).not.toHaveBeenCalled();
       },
     );
+  });
+    describe('revokeSession (logout)', () => {
+    it.each([
+      ['missing', undefined],
+      ['malformed', 'not-a-refresh-token'],
+    ])(
+      'should succeed without touching the database for a %s token',
+      async (_label, token) => {
+        await expect(service.revokeSession(token)).resolves.toBeUndefined();
+
+        expect(executeRaw).not.toHaveBeenCalled();
+        expect(transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should revoke the matching, unrevoked session using the database clock', async () => {
+      executeRaw.mockResolvedValue(1);
+
+      await expect(
+        service.revokeSession(currentRefreshToken),
+      ).resolves.toBeUndefined();
+
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+
+      const [query, ...values] = executeRaw.mock.calls[0];
+      const sql = query.join('?');
+
+      expect(sql).toContain('UPDATE "public"."auth_sessions"');
+      expect(sql).toContain('clock_timestamp()');
+      expect(sql).toContain('"revoked_at" IS NULL');
+
+      // Matches by session ID AND the current token's hash.
+      expect(values).toHaveLength(2);
+      expect(values).toEqual(
+        expect.arrayContaining([
+          sessionId,
+          tokenService.hashRefreshToken(currentRefreshToken),
+        ]),
+      );
+    });
+
+    it('should still succeed when nothing matched (already logged out or old token)', async () => {
+      executeRaw.mockResolvedValue(0);
+
+      await expect(
+        service.revokeSession(currentRefreshToken),
+      ).resolves.toBeUndefined();
+    });
+  });
+    describe('revokeAllSessions (logout of all devices)', () => {
+    it('should revoke every unrevoked session of the user using the database clock', async () => {
+      executeRaw.mockResolvedValue(3);
+
+      await expect(
+        service.revokeAllSessions(userId),
+      ).resolves.toBeUndefined();
+
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+
+      const [query, ...values] = executeRaw.mock.calls[0];
+      const sql = query.join('?');
+
+      expect(sql).toContain('UPDATE "public"."auth_sessions"');
+      expect(sql).toContain('clock_timestamp()');
+      expect(sql).toContain('"user_id" =');
+      expect(sql).toContain('"revoked_at" IS NULL');
+
+      // Only the user ID is used: every session of this user.
+      expect(values).toEqual([userId]);
+    });
+
+    it('should succeed when the user has no active sessions', async () => {
+      executeRaw.mockResolvedValue(0);
+
+      await expect(
+        service.revokeAllSessions(userId),
+      ).resolves.toBeUndefined();
+    });
   });
 });
