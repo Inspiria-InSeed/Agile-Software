@@ -20,7 +20,7 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
-import type { Request, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { LoginService } from './login.service';
 import {
   AuthRateLimitGuard,
@@ -252,6 +252,17 @@ export class LoginController {
 
     await this.loginService.logoutAll(identity.userId);
   }
+    // One place for the refresh cookie's settings. Setting and
+  // clearing must use the same options, or the browser keeps
+  // the old cookie.
+  private refreshCookieOptions(): CookieOptions {
+    return {
+      httpOnly: true,
+      secure: process.env.NODE_ENV !== 'development',
+      sameSite: 'strict',
+      path: REFRESH_COOKIE_PATH,
+    };
+  }
 
   private deliverCredentials(
     response: Response,
@@ -261,11 +272,7 @@ export class LoginController {
       REFRESH_COOKIE_NAME,
       result.refreshToken,
       {
-        httpOnly: true,
-        secure:
-          process.env.NODE_ENV !== 'development',
-        sameSite: 'strict',
-        path: REFRESH_COOKIE_PATH,
+        ...this.refreshCookieOptions(),
         expires: result.refreshExpiresAt,
       },
     );
@@ -288,11 +295,9 @@ export class LoginController {
   private clearRefreshCookie(response: Response): void {
     // The name and options must match deliverCredentials,
     // or the browser will not delete the cookie.
-    response.clearCookie(REFRESH_COOKIE_NAME, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV !== 'development',
-      sameSite: 'strict',
-      path: REFRESH_COOKIE_PATH,
-    });
+    response.clearCookie(
+      REFRESH_COOKIE_NAME,
+      this.refreshCookieOptions(),
+    );
   }
 }
