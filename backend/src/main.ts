@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import cookieParser from 'cookie-parser';
 import {
   DocumentBuilder,
   SwaggerModule,
@@ -29,6 +30,10 @@ async function bootstrap() {
   );
 
   app.setGlobalPrefix('api');
+
+  // Parse the Cookie header into request.cookies, so the
+  // refresh and logout endpoints can read refresh_token.
+  app.use(cookieParser());
 
   app.enableShutdownHooks();
 
