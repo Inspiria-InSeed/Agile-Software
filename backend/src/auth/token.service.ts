@@ -1,5 +1,5 @@
 
-import { Injectable } from '@nestjs/common';
+import { Injectable,UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   createHash,
@@ -188,5 +188,32 @@ export class TokenService {
         'Invalid authentication identifier',
       );
     }
+  }async verifyAccessToken(token: string): Promise<AccessTokenClaims> {
+    if (!token || typeof token !== 'string') {
+      throw new UnauthorizedException('Missing access token');
+    }
+
+    try {
+      const claims = await this.jwtService.verifyAsync<AccessTokenClaims>(token);
+
+      if (
+        !claims ||
+        claims.tokenUse !== 'access' ||
+        typeof claims.sub !== 'string' ||
+        typeof claims.sid !== 'string'
+      ) {
+        throw new UnauthorizedException('Invalid access token claims');
+      }
+
+      this.assertUuid(claims.sub);
+      this.assertUuid(claims.sid);
+
+      return claims;
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        throw error;
+      }
+      throw new UnauthorizedException('Invalid or expired access token');
+    }
   }
-}
+}  

@@ -130,7 +130,14 @@ describe('Refresh and logout endpoints', () => {
     jest.resetAllMocks();
 
     rateLimit.reserveIp.mockResolvedValue(undefined);
-    prisma.$queryRaw.mockResolvedValue([{ id: sessionId }]);
+    prisma.$queryRaw.mockResolvedValue([
+      {
+        id: userId,
+        email: 'student@inspiria.edu.in',
+        globalRole: 'STUDENT',
+        status: 'ACTIVE',
+      },
+    ]);
     prisma.$executeRaw.mockResolvedValue(0);
 
     login.refresh.mockResolvedValue(rotated);

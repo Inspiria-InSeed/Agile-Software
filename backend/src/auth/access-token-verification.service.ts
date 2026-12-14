@@ -17,9 +17,7 @@ export interface VerifiedAccessIdentity {
 export class AccessTokenVerificationService {
   private readonly config = getAuthConfig();
 
-  constructor(
-    private readonly jwtService: JwtService,
-  ) {}
+  constructor(private readonly jwtService: JwtService) {}
 
   async verifyAuthorization(
     authorization: string | undefined,

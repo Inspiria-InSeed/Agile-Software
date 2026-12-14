@@ -17,6 +17,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import { Public } from '../common/decorators/public.decorator';
 import { ManualRegisterDto } from './dto/manual-register.dto';
 import { VerifyRegistrationDto } from './dto/verify-registration.dto';
 import { ResendRegistrationDto } from './dto/resend-registration.dto';
@@ -29,6 +30,7 @@ import type {
 
 @ApiTags('Authentication')
 @Controller('auth')
+@Public()
 @UseGuards(RegistrationRateLimitGuard)
 export class RegistrationController {
   constructor(

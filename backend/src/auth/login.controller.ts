@@ -21,6 +21,7 @@ import {
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import type { CookieOptions, Request, Response } from 'express';
+import { Public } from '../common/decorators/public.decorator';
 import { LoginService } from './login.service';
 import {
   AuthRateLimitGuard,
@@ -63,6 +64,7 @@ export const REFRESH_COOKIE_PATH =
   description: 'Too many authentication requests',
 })
 @Controller('auth')
+@Public()
 @UseGuards(AuthRateLimitGuard, AuthOriginGuard)
 export class LoginController {
   constructor(

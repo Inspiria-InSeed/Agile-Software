@@ -121,12 +121,12 @@ describe('Login activation and API', () => {
         ],
       })
         .overrideProvider(PrismaService)
-        .useValue(prisma)
-        .overrideProvider(LoginService)
-        .useValue(login)
-        .overrideProvider(AuthRateLimitService)
-        .useValue(rateLimit)
-        .compile();
+         .useValue(prisma)
+      .overrideProvider(LoginService)
+      .useValue(login)
+  .overrideProvider(AuthRateLimitService)
+  .useValue(rateLimit)
+  .compile();
 
     app =
       moduleRef.createNestApplication();
@@ -179,7 +179,12 @@ describe('Login activation and API', () => {
 
     prisma.$queryRaw
       .mockResolvedValue([
-        { id: sessionId },
+        {
+          id: userId,
+          email: passwordDto.email,
+          globalRole: 'STUDENT',
+          status: 'ACTIVE',
+        },
       ]);
 
     prisma.$executeRaw

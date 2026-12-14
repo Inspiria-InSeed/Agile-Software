@@ -1,3 +1,6 @@
+import { APP_GUARD } from '@nestjs/core';
+import { JwtAuthGuard } from './auth/jwt-auth.guard.js';
+import { PolicyGuard } from './auth/policy.guard.js';
 import {
   Module,
   DynamicModule,
@@ -31,6 +34,14 @@ import {
   ],
   providers: [
     AppService,
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: PolicyGuard,
+    },
   ],
 })
 export class AppModule {

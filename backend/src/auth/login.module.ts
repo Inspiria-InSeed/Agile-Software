@@ -10,9 +10,6 @@ import { TokenService } from './token.service';
 import { SessionService } from './session.service';
 import { GoogleLinkService } from './google-link.service';
 import {
-  AccessTokenVerificationService,
-} from './access-token-verification.service';
-import {
   AccessTokenStrategy,
 } from './access-token.strategy';
 import {
@@ -49,7 +46,6 @@ import {
     TokenService,
     SessionService,
     GoogleLinkService,
-    AccessTokenVerificationService,
     AccessTokenStrategy,
     AuthRateLimitService,
     AuthRateLimitGuard,
@@ -58,7 +54,6 @@ import {
     AuthRateCleanupWorker,
   ],
   exports: [
-    AccessTokenVerificationService,
     TokenService,
     SessionService,
   ],

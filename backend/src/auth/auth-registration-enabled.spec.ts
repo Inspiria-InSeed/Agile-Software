@@ -23,6 +23,7 @@ import { RegistrationRateLimitService } from './registration-rate-limit.service'
 
 describe('Enabled registration API', () => {
   let app: INestApplication;
+  const originalEnv = process.env;
 
   const endpoint = '/api/auth/register';
 
@@ -98,6 +99,17 @@ describe('Enabled registration API', () => {
   };
 
   beforeAll(async () => {
+    process.env = {
+      ...originalEnv,
+      NODE_ENV: 'development',
+      REGISTRATION_ENABLED: 'true',
+      LOGIN_ENABLED: 'false',
+      JWT_SECRET: 'ab'.repeat(32),
+      JWT_EXPIRES_IN: '15m',
+      REGISTRATION_OTP_SECRET: 'cd'.repeat(32),
+      REGISTRATION_RATE_LIMIT_SECRET: 'ef'.repeat(32),
+    };
+
     const moduleRef =
       await Test.createTestingModule({
         imports: [
@@ -161,6 +173,7 @@ describe('Enabled registration API', () => {
 
   afterAll(async () => {
     await app.close();
+    process.env = originalEnv;
   });
 
   it('should expose manual registration when explicitly enabled', async () => {

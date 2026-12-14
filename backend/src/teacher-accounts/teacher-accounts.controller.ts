@@ -1,4 +1,4 @@
-import {
+﻿import {
   Body,
   Controller,
   Get,
@@ -10,8 +10,8 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
 import type { Request } from 'express';
+import { RequirePermission } from '../auth/require-permission.decorator.js';
 import {
   CreateAccountDto,
   ListAccountsQueryDto,
@@ -27,7 +27,8 @@ import { TeacherAccountsService } from './teacher-accounts.service';
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 
 @Controller('teacher/accounts')
-@UseGuards(AuthGuard('jwt'), TeacherRoleGuard)
+@RequirePermission('user:manage')
+@UseGuards(TeacherRoleGuard)
 export class TeacherAccountsController {
   constructor(
     private readonly teacherAccountsService: TeacherAccountsService,
@@ -38,17 +39,11 @@ export class TeacherAccountsController {
     return this.teacherAccountsService.listAccounts(query);
   }
 
-  @Get(':id')
-  getAccountById(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.teacherAccountsService.getAccountById(id);
-  }
-
   @Post()
   createAccount(
     @Req() req: AuthenticatedRequest,
     @Body() dto: CreateAccountDto,
   ) {
-    // Pass your project's existing password hashing helper from auth if password is supplied
     return this.teacherAccountsService.createAccount(req.user.id, dto);
   }
 

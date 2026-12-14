@@ -19,6 +19,7 @@ import { GoogleAuthService } from './google-auth.service';
 
 describe('Disabled registration API', () => {
   let app: INestApplication;
+  const originalEnv = process.env;
 
   let googleAuthService: GoogleAuthService;
 
@@ -41,6 +42,17 @@ describe('Disabled registration API', () => {
   };
 
   beforeAll(async () => {
+    process.env = {
+      ...originalEnv,
+      NODE_ENV: 'development',
+      REGISTRATION_ENABLED: 'false',
+      LOGIN_ENABLED: 'false',
+      JWT_SECRET: 'ab'.repeat(32),
+      JWT_EXPIRES_IN: '15m',
+      REGISTRATION_OTP_SECRET: 'cd'.repeat(32),
+      REGISTRATION_RATE_LIMIT_SECRET: 'ef'.repeat(32),
+    };
+
     const moduleRef: TestingModule =
       await Test.createTestingModule({
         imports: [
@@ -95,6 +107,7 @@ describe('Disabled registration API', () => {
     jest.restoreAllMocks();
 
     await app.close();
+    process.env = originalEnv;
   });
 
   it('should reject the obsolete public Google registration endpoint', async () => {
