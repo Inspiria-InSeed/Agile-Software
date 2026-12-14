@@ -18,6 +18,8 @@ import {
   ApiNoContentResponse,
   ApiResponse,
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import type { CookieOptions, Request, Response } from 'express';
@@ -167,11 +169,20 @@ export class LoginController {
 
   // T014: rotate the refresh token.
   @Post('refresh')
-  @HttpCode(HttpStatus.OK)
-  @Header('Cache-Control', 'no-store')
-  @ApiOperation({
-    summary: 'Rotate the refresh token and issue a new access token',
-  })
+@HttpCode(HttpStatus.OK)
+@Header('Cache-Control', 'no-store')
+@ApiConsumes('application/json')
+@ApiBody({
+  required: true,
+  schema: {
+    type: 'object',
+    properties: {},
+    example: {},
+  },
+})
+@ApiOperation({
+  summary: 'Rotate the refresh token and issue a new access token',
+})
   @ApiOkResponse({
     description:
       'Access token and account details. The rotated refresh token is delivered through an HttpOnly cookie.',
@@ -202,9 +213,18 @@ export class LoginController {
   }
 
   // T014: end the current session.
-  @Post('logout')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @Header('Cache-Control', 'no-store')
+ @Post('logout')
+@HttpCode(HttpStatus.NO_CONTENT)
+@Header('Cache-Control', 'no-store')
+@ApiConsumes('application/json')
+@ApiBody({
+  required: true,
+  schema: {
+    type: 'object',
+    properties: {},
+    example: {},
+  },
+})
   @ApiOperation({
     summary: 'End the current session and clear the refresh token cookie',
   })
@@ -227,8 +247,17 @@ export class LoginController {
   
   // T014: end every session of the authenticated user.
   @Post('logout-all')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @Header('Cache-Control', 'no-store')
+@HttpCode(HttpStatus.NO_CONTENT)
+@Header('Cache-Control', 'no-store')
+@ApiConsumes('application/json')
+@ApiBody({
+  required: true,
+  schema: {
+    type: 'object',
+    properties: {},
+    example: {},
+  },
+})
   @UseGuards(AuthGuard('login-access'))
   @ApiBearerAuth('access-token')
   @ApiOperation({
