@@ -1,3 +1,9 @@
+/**
+ * FILE GUIDE
+ * Verifies the Bearer access token signature, issuer, audience, time claims and identifier
+ * format. Returns the verified identity; the database session is checked separately by
+ * callers.
+ */
 
 import {
   Injectable,
@@ -17,38 +23,25 @@ export interface VerifiedAccessIdentity {
 export class AccessTokenVerificationService {
   private readonly config = getAuthConfig();
 
-  constructor(
-    private readonly jwtService: JwtService,
-  ) {}
+  constructor(private readonly jwtService: JwtService) { }
 
-  async verifyAuthorization(
-    authorization: string | undefined,
-  ): Promise<VerifiedAccessIdentity> {
-    if (
-      typeof authorization !== 'string' ||
-      authorization.length > 4096
-    ) {
+  // Extract a Bearer token, verify its cryptographic signature and check required
+  // access-token claims.
+  async verifyAuthorization(authorization: string | undefined): Promise<VerifiedAccessIdentity> {
+    if (typeof authorization !== 'string' ||
+      authorization.length > 4096) {
       throw this.invalidAccessToken();
     }
-
-    const match =
-      /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i
-        .exec(authorization);
-
-    if (
-      !match ||
-      match[0] !== authorization
-    ) {
+    const match = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i
+      .exec(authorization);
+    if (!match ||
+      match[0] !== authorization) {
       throw this.invalidAccessToken();
     }
-
     let claims: Record<string, unknown>;
-
     try {
       claims =
-        await this.jwtService.verifyAsync<
-          Record<string, unknown>
-        >(match[1], {
+        await this.jwtService.verifyAsync<Record<string, unknown>>(match[1], {
           secret: this.config.jwtSecret,
           algorithms: [
             this.config.jwtAlgorithm,
@@ -58,23 +51,12 @@ export class AccessTokenVerificationService {
           ignoreExpiration: false,
           clockTolerance: 0,
         });
-    } catch {
+    }
+    catch {
       throw this.invalidAccessToken();
     }
-
-    const {
-      sub,
-      sid,
-      jti,
-      tokenUse,
-      iss,
-      aud,
-      iat,
-      exp,
-    } = claims;
-
-    if (
-      !this.isUuid(sub) ||
+    const { sub, sid, jti, tokenUse, iss, aud, iat, exp, } = claims;
+    if (!this.isUuid(sub) ||
       !this.isUuid(sid) ||
       !this.isUuid(jti) ||
       tokenUse !== 'access' ||
@@ -87,11 +69,9 @@ export class AccessTokenVerificationService {
       iat <= 0 ||
       exp <= iat ||
       exp - iat >
-        this.config.accessTokenTtlSeconds
-    ) {
+      this.config.accessTokenTtlSeconds) {
       throw this.invalidAccessToken();
     }
-
     return {
       userId: sub,
       sessionId: sid,
@@ -100,20 +80,16 @@ export class AccessTokenVerificationService {
     };
   }
 
-  private isUuid(
-    value: unknown,
-  ): value is string {
-    return (
-      typeof value === 'string' &&
+  // Require the expected lowercase UUID format for authentication identifiers.
+  private isUuid(value: unknown): value is string {
+    return (typeof value === 'string' &&
       value.length === 36 &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-        .test(value)
-    );
+        .test(value));
   }
 
+  // Return the same authentication failure for invalid or expired tokens.
   private invalidAccessToken(): UnauthorizedException {
-    return new UnauthorizedException(
-      'Invalid or expired access token',
-    );
+    return new UnauthorizedException('Invalid or expired access token');
   }
 }

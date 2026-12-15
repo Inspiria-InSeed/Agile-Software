@@ -1,3 +1,9 @@
+/**
+ * FILE GUIDE
+ * Creates the SMTP mail transport, verifies its connection and sends registration OTP
+ * email. The registration services decide when a code may be sent.
+ */
+
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import nodemailer from 'nodemailer';
 import { getEmailConfig } from '../config/email.config';
@@ -5,7 +11,6 @@ import { getEmailConfig } from '../config/email.config';
 @Injectable()
 export class EmailService {
   private readonly config = getEmailConfig();
-
   private readonly transporter = nodemailer.createTransport({
     host: this.config.host,
     port: this.config.port,
@@ -24,20 +29,18 @@ export class EmailService {
     socketTimeout: 30000,
   });
 
+  // Check the SMTP transport connection.
   async verifyConnection(): Promise<void> {
     try {
       await this.transporter.verify();
-    } catch {
-      throw new ServiceUnavailableException(
-        'Email service connection failed',
-      );
+    }
+    catch {
+      throw new ServiceUnavailableException('Email service connection failed');
     }
   }
 
-  async sendRegistrationOtp(
-    email: string,
-    otp: string,
-  ): Promise<void> {
+  // Send the supplied verification code through the configured email transport.
+  async sendRegistrationOtp(email: string, otp: string): Promise<void> {
     try {
       const result = await this.transporter.sendMail({
         from: this.config.from,
@@ -56,14 +59,12 @@ export class EmailService {
           'iNSEED Agile Team',
         ].join('\n'),
       });
-
       if (result.accepted.length !== 1 || result.rejected.length > 0) {
         throw new Error('Recipient was not accepted');
       }
-    } catch {
-      throw new ServiceUnavailableException(
-        'Unable to send verification email',
-      );
+    }
+    catch {
+      throw new ServiceUnavailableException('Unable to send verification email');
     }
   }
 }

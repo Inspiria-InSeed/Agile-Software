@@ -1,3 +1,9 @@
+/**
+ * FILE GUIDE
+ * Schedules the rate-event cleanup once per minute, prevents overlapping runs in this
+ * worker and waits for an in-progress run on shutdown.
+ */
+
 import {
   Injectable,
   Logger,
@@ -11,9 +17,8 @@ import {
 @Injectable()
 export class AuthRateCleanupWorker
   implements
-    OnApplicationBootstrap,
-    OnModuleDestroy
-{
+  OnApplicationBootstrap,
+  OnModuleDestroy {
   private readonly logger =
     new Logger(AuthRateCleanupWorker.name);
 
@@ -22,10 +27,10 @@ export class AuthRateCleanupWorker
   private running?: Promise<void>;
 
   constructor(
-    private readonly cleanup:
-      AuthRateCleanupService,
-  ) {}
+    private readonly cleanup: AuthRateCleanupService,
+  ) { }
 
+  // Start the timer after Nest initializes the application.
   onApplicationBootstrap(): void {
     this.timer = setInterval(() => {
       if (!this.running) {
@@ -39,6 +44,7 @@ export class AuthRateCleanupWorker
     this.timer.unref();
   }
 
+  // Stop the timer and wait for any cleanup already running.
   async onModuleDestroy(): Promise<void> {
     if (this.timer) {
       clearInterval(this.timer);
@@ -47,6 +53,7 @@ export class AuthRateCleanupWorker
     await this.running;
   }
 
+  // Run cleanup and log a generic warning if the job fails.
   private async runCleanup(): Promise<void> {
     try {
       await this.cleanup.cleanupExpiredEvents();

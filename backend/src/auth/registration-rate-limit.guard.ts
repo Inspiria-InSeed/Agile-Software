@@ -1,3 +1,8 @@
+/**
+ * FILE GUIDE
+ * Reserves an IP-based registration attempt before processing requests. This is separate
+ * from email-specific OTP send limits.
+ */
 
 import {
   Injectable,
@@ -7,45 +12,26 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { isIP } from 'node:net';
-import {
-  RegistrationRateLimitService,
-} from './registration-rate-limit.service';
+import { RegistrationRateLimitService, } from './registration-rate-limit.service';
 
 @Injectable()
-export class RegistrationRateLimitGuard
-  implements CanActivate
-{
-  constructor(
-    private readonly rateLimit:
-      RegistrationRateLimitService,
-  ) {}
+export class RegistrationRateLimitGuard implements CanActivate {
 
-  async canActivate(
-    context: ExecutionContext,
-  ): Promise<boolean> {
+  constructor(private readonly rateLimit: RegistrationRateLimitService) { }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context
       .switchToHttp()
       .getRequest<Request>();
-
     let ip = request.socket.remoteAddress;
-
-    if (
-      ip?.startsWith('::ffff:') &&
-      isIP(ip.slice(7)) === 4
-    ) {
+    if (ip?.startsWith('::ffff:') &&
+      isIP(ip.slice(7)) === 4) {
       ip = ip.slice(7);
     }
-
     if (!ip || !isIP(ip)) {
-      throw new ServiceUnavailableException(
-        'Unable to validate request origin',
-      );
+      throw new ServiceUnavailableException('Unable to validate request origin');
     }
-
-    await this.rateLimit.reserveIp(
-      ip.toLowerCase(),
-    );
-
+    await this.rateLimit.reserveIp(ip.toLowerCase());
     return true;
   }
 }

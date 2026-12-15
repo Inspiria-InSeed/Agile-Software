@@ -1,3 +1,8 @@
+/**
+ * FILE GUIDE
+ * Extends the shared pagination DTO with a search field for the example API.
+ */
+
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { PaginationDto } from './pagination.dto';

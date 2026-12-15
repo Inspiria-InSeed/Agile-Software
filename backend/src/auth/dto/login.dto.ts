@@ -1,3 +1,8 @@
+/**
+ * FILE GUIDE
+ * DTO for password login. Normalizes the email and validates the submitted credential
+ * fields. Password verification itself belongs to PasswordAuthService.
+ */
 
 import { Transform } from 'class-transformer';
 import {
@@ -14,17 +19,16 @@ export class LoginDto {
     example: 'student@inspiria.edu.in',
     maxLength: 254,
   })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string'
+  @Transform(({ value }: {
+    value: unknown;
+  }) => typeof value === 'string'
       ? value.trim().toLowerCase()
-      : value,
-  )
+      : value)
   @IsString()
   @IsNotEmpty()
   @IsEmail()
   @MaxLength(254)
   email!: string;
-
   @ApiProperty({
     description: 'Existing account password',
     minLength: 1,

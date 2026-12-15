@@ -1,3 +1,10 @@
+/**
+ * TEST GUIDE
+ * Automated tests for registration verification. Covered suite: Registration verification
+ * API. Arrange inputs/mocks, execute the behavior and assert the expected result. These
+ * tests document the existing contract; they do not change the application.
+ */
+
 
 import {
   INestApplication,

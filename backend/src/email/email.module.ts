@@ -1,3 +1,8 @@
+/**
+ * FILE GUIDE
+ * Makes EmailService available to importing modules through Nest dependency injection.
+ */
+
 import { Module } from '@nestjs/common';
 import { EmailService } from './email.service';
 
@@ -5,4 +10,5 @@ import { EmailService } from './email.service';
   providers: [EmailService],
   exports: [EmailService],
 })
-export class EmailModule {}
+export class EmailModule {
+}

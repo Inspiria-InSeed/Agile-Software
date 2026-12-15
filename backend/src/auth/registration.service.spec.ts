@@ -1,3 +1,10 @@
+/**
+ * TEST GUIDE
+ * Automated tests for registration.service. Covered suite: Registration initiation API.
+ * Arrange inputs/mocks, execute the behavior and assert the expected result. These tests
+ * document the existing contract; they do not change the application.
+ */
+
 
 import {
   INestApplication,
@@ -250,7 +257,7 @@ describe('Registration initiation API', () => {
 
     expect(
       data.expiresAt.getTime() -
-        data.lastSentAt.getTime(),
+      data.lastSentAt.getTime(),
     ).toBe(600_000);
 
     expect(data.sendWindowStartedAt).toEqual(

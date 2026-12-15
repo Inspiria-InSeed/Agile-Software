@@ -1,3 +1,7 @@
+/**
+ * FILE GUIDE
+ * Input contract for verifying a pending registration with its UUID and six-digit OTP.
+ */
 
 import {
   IsString,
@@ -18,7 +22,6 @@ export class VerifyRegistrationDto {
   @IsNotEmpty()
   @IsUUID()
   registrationId!: string;
-
   @ApiProperty({
     description: 'Six-digit email verification code',
     example: '012345',

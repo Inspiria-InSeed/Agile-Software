@@ -1,3 +1,9 @@
+/**
+ * FILE GUIDE
+ * Authentication attempt-limit constants and environment validation. Reads a dedicated
+ * rate-limit secret and rejects invalid configuration.
+ */
+
 
 export const AUTH_IP_WINDOW_MS = 60_000;
 

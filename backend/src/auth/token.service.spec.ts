@@ -1,3 +1,11 @@
+/**
+ * TEST GUIDE
+ * Automated tests for token.service. Covered suites: TokenService; Access token generation;
+ * Refresh token generation; Session expiration calculations. Arrange inputs/mocks, execute
+ * the behavior and assert the expected result. These tests document the existing contract;
+ * they do not change the application.
+ */
+
 
 import { JwtService } from '@nestjs/jwt';
 import { createHash } from 'node:crypto';

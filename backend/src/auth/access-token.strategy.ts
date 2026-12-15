@@ -1,3 +1,10 @@
+/**
+ * FILE GUIDE
+ * Passport strategy named login-access. It checks the token and looks up the associated
+ * session and active user in PostgreSQL. A valid JWT alone is not sufficient if the
+ * database session is revoked.
+ */
+
 import {
   Injectable,
   UnauthorizedException,
@@ -13,28 +20,19 @@ import {
   getAuthConfig,
   SESSION_MAX_TTL_SECONDS,
 } from '../config/auth.config';
-import {
-  AccessTokenVerificationService,
-} from './access-token-verification.service';
-import type {
-  VerifiedAccessIdentity,
-} from './access-token-verification.service';
+import { AccessTokenVerificationService, } from './access-token-verification.service';
+import type { VerifiedAccessIdentity, } from './access-token-verification.service';
 
 @Injectable()
-export class AccessTokenStrategy extends PassportStrategy(
-  Strategy,
-  'login-access',
-) {
+export class AccessTokenStrategy extends PassportStrategy(Strategy, 'login-access') {
+
   constructor(
     private readonly prisma: PrismaService,
-    private readonly verification:
-      AccessTokenVerificationService,
+    private readonly verification: AccessTokenVerificationService
   ) {
     const config = getAuthConfig();
-
     super({
-      jwtFromRequest:
-        ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       secretOrKey: config.jwtSecret,
       algorithms: [config.jwtAlgorithm],
       issuer: config.jwtIssuer,
@@ -44,17 +42,13 @@ export class AccessTokenStrategy extends PassportStrategy(
     });
   }
 
-  async validate(
-    request: Request,
-  ): Promise<VerifiedAccessIdentity> {
-    const identity =
-      await this.verification.verifyAuthorization(
-        request.headers.authorization,
-      );
-
-    const sessions = await this.prisma.$queryRaw<
-      { id: string }[]
-    >`
+  // After Passport authentication, verify the database session and account are still
+  // valid, then return the identity used by route guards.
+  async validate(request: Request): Promise<VerifiedAccessIdentity> {
+    const identity = await this.verification.verifyAuthorization(request.headers.authorization);
+    const sessions = await this.prisma.$queryRaw<{
+      id: string;
+    }[]> `
       WITH verification_clock AS (
         SELECT statement_timestamp() AS "now"
       )
@@ -82,13 +76,9 @@ export class AccessTokenStrategy extends PassportStrategy(
         AND u."status" = 'ACTIVE'
         AND u."global_role" IN ('STUDENT', 'TEACHER')
     `;
-
     if (sessions.length !== 1) {
-      throw new UnauthorizedException(
-        'Invalid or expired authentication session',
-      );
+      throw new UnauthorizedException('Invalid or expired authentication session');
     }
-
     return identity;
   }
 }

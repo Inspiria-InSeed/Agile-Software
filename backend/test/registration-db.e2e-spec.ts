@@ -1,3 +1,10 @@
+/**
+ * TEST GUIDE
+ * End-to-end tests for registration db. Arrange inputs/mocks, execute the behavior and
+ * assert the expected result. These tests document the existing contract; they do not
+ * change the application.
+ */
+
 
 import {
   INestApplication,
@@ -871,7 +878,7 @@ describeDatabase(
             keyHash: emailKey(email),
             occurredAt: new Date(
               now.getTime() -
-                minutes * 60_000,
+              minutes * 60_000,
             ),
           }),
         ),

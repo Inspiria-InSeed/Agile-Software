@@ -1,3 +1,9 @@
+/**
+ * FILE GUIDE
+ * Verifies Google ID tokens with the configured OAuth client and checks the allowed
+ * identity/domain rules. The stable Google subject identifies the Google account.
+ */
+
 import {
   Injectable,
   UnauthorizedException,
@@ -16,63 +22,39 @@ export interface GoogleUserIdentity {
 export class GoogleAuthService {
   private readonly client = new OAuth2Client();
 
-  async verifyIdToken(
-    idToken: string,
-  ): Promise<GoogleUserIdentity> {
+  // Verify the Google token and extract a permitted, verified Google identity.
+  async verifyIdToken(idToken: string): Promise<GoogleUserIdentity> {
     const config = getGoogleAuthConfig();
-
     const ticket = await this.client
       .verifyIdToken({
         idToken,
         audience: config.clientId,
       })
       .catch(() => {
-        throw new UnauthorizedException(
-          'Invalid or expired Google ID token',
-        );
+        throw new UnauthorizedException('Invalid or expired Google ID token');
       });
-
     const payload = ticket.getPayload();
-
-    if (
-      !payload ||
+    if (!payload ||
       !payload.sub ||
       !payload.email ||
-      payload.email_verified !== true
-    ) {
-      throw new UnauthorizedException(
-        'Google account identity could not be verified',
-      );
+      payload.email_verified !== true) {
+      throw new UnauthorizedException('Google account identity could not be verified');
     }
-
     const email = payload.email.trim().toLowerCase();
     const name = payload.name?.trim();
     const hostedDomain = payload.hd?.toLowerCase();
-
-    const isInstitutionalAccount =
-      email.endsWith(`@${config.allowedDomain}`) &&
+    const isInstitutionalAccount = email.endsWith(`@${config.allowedDomain}`) &&
       hostedDomain === config.allowedDomain;
-
-    const isAllowedDevelopmentAccount =
-      config.devAllowedEmail !== null &&
+    const isAllowedDevelopmentAccount = config.devAllowedEmail !== null &&
       email === config.devAllowedEmail &&
       email.endsWith('@gmail.com');
-
-    if (
-      !isInstitutionalAccount &&
-      !isAllowedDevelopmentAccount
-    ) {
-      throw new ForbiddenException(
-        'Only authorized institutional Google accounts are allowed',
-      );
+    if (!isInstitutionalAccount &&
+      !isAllowedDevelopmentAccount) {
+      throw new ForbiddenException('Only authorized institutional Google accounts are allowed');
     }
-
     if (!name) {
-      throw new UnauthorizedException(
-        'Google account name is unavailable',
-      );
+      throw new UnauthorizedException('Google account name is unavailable');
     }
-
     return {
       googleSubject: payload.sub,
       email,

@@ -1,3 +1,11 @@
+/**
+ * TEST GUIDE
+ * Automated tests for registration rate limit.service. Covered suite:
+ * RegistrationRateLimitService. Arrange inputs/mocks, execute the behavior and assert the
+ * expected result. These tests document the existing contract; they do not change the
+ * application.
+ */
+
 
 import { HttpException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service';

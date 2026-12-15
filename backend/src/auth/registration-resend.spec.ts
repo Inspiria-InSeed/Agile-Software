@@ -1,3 +1,10 @@
+/**
+ * TEST GUIDE
+ * Automated tests for registration resend. Covered suite: Registration OTP resend API.
+ * Arrange inputs/mocks, execute the behavior and assert the expected result. These tests
+ * document the existing contract; they do not change the application.
+ */
+
 
 import {
   INestApplication,
@@ -245,7 +252,7 @@ describe('Registration OTP resend API', () => {
 
     expect(
       data.expiresAt.getTime() -
-        data.lastSentAt.getTime(),
+      data.lastSentAt.getTime(),
     ).toBe(600_000);
 
     expect(security.hashOtp)
