@@ -11,7 +11,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import argon2 from 'argon2';
+import { ApiBearerAuth, ApiQuery, ApiBody } from '@nestjs/swagger';
 import type { Request } from 'express';
+import type {
+  VerifiedAccessIdentity,
+} from '../auth/access-token-verification.service';
 import {
   CreateAccountDto,
   ListAccountsQueryDto,
@@ -19,38 +24,93 @@ import {
   UpdateAccountStatusDto,
 } from './dto/teacher-account.dto';
 import {
-  AuthenticatedUser,
   TeacherRoleGuard,
 } from './guards/teacher-role.guard';
-import { TeacherAccountsService } from './teacher-accounts.service';
+import {
+  TeacherAccountsService,
+} from './teacher-accounts.service';
 
-type AuthenticatedRequest = Request & { user: AuthenticatedUser };
+type AuthenticatedRequest = Request & {
+  user: VerifiedAccessIdentity;
+};
 
 @Controller('teacher/accounts')
-@UseGuards(AuthGuard('jwt'), TeacherRoleGuard)
+@UseGuards(AuthGuard('login-access'), TeacherRoleGuard)
+@ApiBearerAuth('access-token')
 export class TeacherAccountsController {
   constructor(
-    private readonly teacherAccountsService: TeacherAccountsService,
+    private readonly teacherAccountsService:
+      TeacherAccountsService,
   ) {}
 
   @Get()
-  listAccounts(@Query() query: ListAccountsQueryDto) {
-    return this.teacherAccountsService.listAccounts(query);
-  }
+@ApiQuery({
+  name: 'role',
+  required: false,
+  enum: ['STUDENT', 'TEACHER'],
+})
+@ApiQuery({
+  name: 'status',
+  required: false,
+  enum: ['PENDING', 'ACTIVE', 'SUSPENDED'],
+})
+@ApiQuery({
+  name: 'search',
+  required: false,
+  type: String,
+  description: 'Search by name or email',
+})
+@ApiQuery({
+  name: 'page',
+  required: false,
+  schema: {
+    type: 'integer',
+    minimum: 1,
+    default: 1,
+  },
+})
+@ApiQuery({
+  name: 'limit',
+  required: false,
+  schema: {
+    type: 'integer',
+    minimum: 1,
+    maximum: 100,
+    default: 20,
+  },
+})
+listAccounts(
+  @Query() query: ListAccountsQueryDto,
+) {
+  return this.teacherAccountsService.listAccounts(
+    query,
+  );
+}
 
   @Get(':id')
-  getAccountById(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.teacherAccountsService.getAccountById(id);
+  getAccountById(
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.teacherAccountsService.getAccountById(
+      id,
+    );
   }
 
   @Post()
-  createAccount(
-    @Req() req: AuthenticatedRequest,
-    @Body() dto: CreateAccountDto,
-  ) {
-    // Pass your project's existing password hashing helper from auth if password is supplied
-    return this.teacherAccountsService.createAccount(req.user.id, dto);
-  }
+@ApiBody({ type: CreateAccountDto })
+createAccount(
+  @Req() req: AuthenticatedRequest,
+  @Body() dto: CreateAccountDto,
+) {
+  return this.teacherAccountsService.createAccount(
+    req.user.userId,
+    dto,
+    (password: string) =>
+      argon2.hash(password, {
+        type: argon2.argon2id,
+      }),
+  );
+}
 
   @Patch(':id/status')
   updateAccountStatus(
@@ -59,7 +119,7 @@ export class TeacherAccountsController {
     @Body() dto: UpdateAccountStatusDto,
   ) {
     return this.teacherAccountsService.updateAccountStatus(
-      req.user.id,
+      req.user.userId,
       id,
       dto,
     );
@@ -72,7 +132,7 @@ export class TeacherAccountsController {
     @Body() dto: UpdateAccountRoleDto,
   ) {
     return this.teacherAccountsService.updateAccountRole(
-      req.user.id,
+      req.user.userId,
       id,
       dto,
     );

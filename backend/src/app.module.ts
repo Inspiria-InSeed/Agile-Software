@@ -5,7 +5,9 @@ import {
 import { PrismaModule } from './prisma/prisma.module';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
-import { TeacherAccountsModule } from './teacher-accounts/teacher-accounts.module';
+import {
+  TeacherAccountsModule,
+} from './teacher-accounts/teacher-accounts.module';
 import {
   RegistrationModule,
 } from './auth/registration.module';
@@ -24,7 +26,6 @@ import {
     PrismaModule,
     HealthModule,
     AuthModule,
-    TeacherAccountsModule,
   ],
   controllers: [
     AppController,
@@ -47,7 +48,10 @@ export class AppModule {
         ),
         ...(
           isLoginEnabled(env)
-            ? [LoginModule]
+            ? [
+                LoginModule,
+                TeacherAccountsModule,
+              ]
             : []
         ),
       ],

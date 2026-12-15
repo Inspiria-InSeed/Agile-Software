@@ -6,30 +6,52 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { GlobalRole, UserStatus } from '../dto/teacher-account.dto';
-
-export interface AuthenticatedUser {
-  id: string;
-  email: string;
-  globalRole: string;
-  status: string;
-}
+import { PrismaService } from '../../prisma/prisma.service';
+import type {
+  VerifiedAccessIdentity,
+} from '../../auth/access-token-verification.service';
+import {
+  GlobalRole,
+  UserStatus,
+} from '../dto/teacher-account.dto';
 
 @Injectable()
 export class TeacherRoleGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
+  constructor(
+    private readonly prisma: PrismaService,
+  ) {}
+
+  async canActivate(
+    context: ExecutionContext,
+  ): Promise<boolean> {
     const request = context
       .switchToHttp()
-      .getRequest<Request & { user?: AuthenticatedUser }>();
+      .getRequest<
+        Request & { user?: VerifiedAccessIdentity }
+      >();
 
-    const user = request.user;
+    const identity = request.user;
 
-    if (!user?.id) {
-      throw new UnauthorizedException('Authentication required');
+    if (!identity?.userId) {
+      throw new UnauthorizedException(
+        'Authentication required',
+      );
     }
 
-    if (user.status !== UserStatus.ACTIVE) {
-      throw new ForbiddenException('Account is not active');
+    const user = await this.prisma.user.findUnique({
+      where: {
+        id: identity.userId,
+      },
+      select: {
+        globalRole: true,
+        status: true,
+      },
+    });
+
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException(
+        'Account is not active',
+      );
     }
 
     if (user.globalRole !== GlobalRole.TEACHER) {
