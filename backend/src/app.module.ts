@@ -1,10 +1,60 @@
-import { HealthModule } from './health/health.module';import { Module } from '@nestjs/common';
+import {
+  Module,
+  DynamicModule,
+} from '@nestjs/common';
+import { PrismaModule } from './prisma/prisma.module';
+import { HealthModule } from './health/health.module';
+import { AuthModule } from './auth/auth.module';
+import {
+  TeacherAccountsModule,
+} from './teacher-accounts/teacher-accounts.module';
+import {
+  RegistrationModule,
+} from './auth/registration.module';
+import { LoginModule } from './auth/login.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import {
+  isRegistrationEnabled,
+} from './config/registration-activation.config';
+import {
+  isLoginEnabled,
+} from './config/login-activation.config';
 
 @Module({
-  imports: [HealthModule],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [
+    PrismaModule,
+    HealthModule,
+    AuthModule,
+  ],
+  controllers: [
+    AppController,
+  ],
+  providers: [
+    AppService,
+  ],
 })
-export class AppModule {}
+export class AppModule {
+  static forRoot(
+    env: NodeJS.ProcessEnv = process.env,
+  ): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [
+        ...(
+          isRegistrationEnabled(env)
+            ? [RegistrationModule]
+            : []
+        ),
+        ...(
+          isLoginEnabled(env)
+            ? [
+                LoginModule,
+                TeacherAccountsModule,
+              ]
+            : []
+        ),
+      ],
+    };
+  }
+}

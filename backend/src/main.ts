@@ -1,21 +1,60 @@
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import 'dotenv/config';
+import cookieParser from 'cookie-parser';
+import {
+  DocumentBuilder,
+  SwaggerModule,
+} from '@nestjs/swagger';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { ValidationPipe } from '@nestjs/common';
+import { AppModule } from './app.module';
+import {
+  HttpExceptionFilter,
+} from './common/filters/http-exception.filter';
+import {
+  isRegistrationEnabled,
+} from './config/registration-activation.config';
+import {
+  isLoginEnabled,
+  getLoginAllowedOrigins,
+} from './config/login-activation.config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const registrationEnabled =
+    isRegistrationEnabled();
+
+  const loginEnabled =
+    isLoginEnabled();
+
+  const app = await NestFactory.create(
+    AppModule.forRoot(),
+  );
 
   app.setGlobalPrefix('api');
-  app.enableCors({
-    origin: (process.env.CORS_ORIGINS ?? '')
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean),
-  });
 
-  app.useGlobalFilters(new HttpExceptionFilter());
+  // Parse the Cookie header into request.cookies, so the
+  // refresh and logout endpoints can read refresh_token.
+  app.use(cookieParser());
+
+  app.enableShutdownHooks();
+
+  if (loginEnabled) {
+    app.enableCors({
+      origin: getLoginAllowedOrigins(),
+      credentials: true,
+    });
+  } else {
+    app.enableCors({
+      origin: (process.env.CORS_ORIGINS ?? '')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    });
+  }
+
+  app.useGlobalFilters(
+    new HttpExceptionFilter(),
+  );
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -23,17 +62,45 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Agile Software API')
-    .setDescription('API documentation for Agile Software')
-    .setVersion('1.0')
-    .build();
 
-  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  const swaggerBuilder =
+    new DocumentBuilder()
+      .setTitle('Agile Software API')
+      .setDescription(
+        'API documentation for Agile Software',
+      )
+      .setVersion('1.0');
 
-  SwaggerModule.setup('api/docs', app, swaggerDocument);
+  if (loginEnabled) {
+    swaggerBuilder.addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+      },
+      'access-token',
+    );
+  }
 
-  await app.listen(process.env.PORT ?? 3000);
+  const swaggerDocument =
+    SwaggerModule.createDocument(
+      app,
+      swaggerBuilder.build(),
+    );
+
+  SwaggerModule.setup(
+    'api/docs',
+    app,
+    swaggerDocument,
+  );
+
+  const port = process.env.PORT ?? 3000;
+
+  if (registrationEnabled || loginEnabled) {
+    await app.listen(port, '127.0.0.1');
+  } else {
+    await app.listen(port);
+  }
 }
 
 void bootstrap();
