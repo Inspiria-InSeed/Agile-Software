@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Clock, MailCheck } from 'lucide-react'
-import './auth.css'
+import { ArrowLeft, ArrowRight, Clock } from 'lucide-react'
+import art from '../../assets/auth/verify-art.png'
+import './design.css'
 
 const CODE_LENGTH = 6
 const EXPIRY_SECONDS = 10 * 60
@@ -65,31 +66,30 @@ export default function VerifyEmail() {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        <div className="auth-illustration" aria-hidden="true">
-          <MailCheck size={40} />
-        </div>
+    <div className="fx fx-verify">
+      <div className="fx-auth-card">
+        <img className="fx-auth-art" src={art} alt="" />
         <h1>Verify your email</h1>
-        <p className="auth-subtitle">
+        <p className="fx-auth-subtitle">
           Enter the 6-digit verification code sent to
           <br />
           <strong>{email}</strong>
         </p>
 
         <form onSubmit={handleSubmit} noValidate>
-          <div className="otp-row">
+          <div className="fx-otp-row">
             {digits.map((d, i) => (
               <input
                 key={i}
                 ref={(el) => {
                   inputs.current[i] = el
                 }}
-                className="otp-box"
+                className="fx-otp-box"
                 type="text"
                 inputMode="numeric"
                 maxLength={1}
                 value={d}
+                autoFocus={i === 0}
                 aria-label={`Digit ${i + 1}`}
                 onChange={(e) => handleChange(i, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(i, e)}
@@ -97,32 +97,32 @@ export default function VerifyEmail() {
             ))}
           </div>
 
-          <div className="auth-timer">
-            <Clock size={16} aria-hidden="true" style={{ verticalAlign: 'middle' }} /> Code expires
+          <div className="fx-auth-timer">
+            <Clock size={16} aria-hidden="true" /> Code expires
             in{' '}
             <strong>
               {mm}:{ss}
             </strong>
           </div>
 
-          {error && <div className="auth-error">{error}</div>}
+          {error && <div className="fx-auth-error">{error}</div>}
 
-          <button className="auth-button" type="submit">
+          <button className="fx-auth-button" type="submit">
             Verify Email <ArrowRight size={18} />
           </button>
         </form>
 
-        <p className="auth-switch">
+        <p className="fx-auth-switch">
           Didn't receive the code?{' '}
-          <button className="auth-link" type="button" onClick={handleResend}>
+          <button className="fx-auth-link" type="button" onClick={handleResend}>
             Resend Code
           </button>
         </p>
 
-        <hr style={{ border: 0, borderTop: '1px solid #d8e0ef', margin: '18px 0' }} />
+        <hr />
 
-        <Link className="auth-link" to="/register">
-          <ArrowLeft size={16} style={{ verticalAlign: 'middle' }} /> Back to Registration
+        <Link className="fx-auth-link fx-back" to="/register">
+          <ArrowLeft /> Back to Registration
         </Link>
       </div>
     </div>

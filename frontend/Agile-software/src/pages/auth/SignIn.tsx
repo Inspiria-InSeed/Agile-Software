@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, Laptop, Lock, Mail } from 'lucide-react'
-import './auth.css'
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
+import art from '../../assets/auth/signin-art.png'
+import google from '../../assets/auth/google.png'
+import './design.css'
 
 export default function SignIn() {
   const [email, setEmail] = useState('')
@@ -26,18 +28,16 @@ export default function SignIn() {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        <div className="auth-illustration" aria-hidden="true">
-          <Laptop size={40} />
-        </div>
+    <div className="fx fx-signin">
+      <div className="fx-auth-card">
+        <img className="fx-auth-art" src={art} alt="" />
         <h1>Welcome Back</h1>
-        <p className="auth-subtitle">Sign in to access your workspace.</p>
+        <p className="fx-auth-subtitle">Sign in to access your workspace.</p>
 
-        <form className="auth-form" onSubmit={handleSubmit} noValidate>
-          <div className="auth-field">
+        <form className="fx-auth-form" onSubmit={handleSubmit} noValidate>
+          <div className="fx-auth-field">
             <label htmlFor="email">Institutional Email</label>
-            <div className="auth-input">
+            <div className="fx-auth-input">
               <Mail size={18} aria-hidden="true" />
               <input
                 id="email"
@@ -49,9 +49,9 @@ export default function SignIn() {
             </div>
           </div>
 
-          <div className="auth-field">
+          <div className="fx-auth-field">
             <label htmlFor="password">Password</label>
-            <div className="auth-input">
+            <div className="fx-auth-input">
               <Lock size={18} aria-hidden="true" />
               <input
                 id="password"
@@ -70,7 +70,7 @@ export default function SignIn() {
             </div>
           </div>
 
-          <div className="auth-row">
+          <div className="fx-auth-row">
             <label>
               <input
                 type="checkbox"
@@ -79,24 +79,24 @@ export default function SignIn() {
               />{' '}
               Remember me
             </label>
-            <Link className="auth-link" to="/sign-in">
+            <Link className="fx-auth-link" to="/sign-in">
               Forgot password?
             </Link>
           </div>
 
-          {error && <div className="auth-error">{error}</div>}
+          {error && <div className="fx-auth-error">{error}</div>}
 
-          <button className="auth-button" type="submit">
+          <button className="fx-auth-button" type="submit">
             Sign In <ArrowRight size={18} />
           </button>
         </form>
 
-        <div className="auth-divider">OR</div>
-        <button className="auth-button auth-button-outline" type="button">
-          Continue with Google
+        <div className="fx-auth-divider">OR</div>
+        <button className="fx-auth-button fx-auth-button-outline" type="button">
+          <img src={google} alt="" /> Continue with Google
         </button>
 
-        <p className="auth-switch">
+        <p className="fx-auth-switch">
           Don't have an account? <Link to="/register">Create account</Link>
         </p>
       </div>
