@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, Info, Lock, Mail, User } from 'lucide-react'
-import './auth.css'
+import google from '../../assets/auth/google.png'
+import './design.css'
 
 export default function Register() {
   const navigate = useNavigate()
@@ -37,15 +38,15 @@ export default function Register() {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
+    <div className="fx fx-register">
+      <div className="fx-auth-card">
         <h1>Create your account</h1>
-        <p className="auth-subtitle">Get started with your institutional account.</p>
+        <p className="fx-auth-subtitle">Get started with your institutional account.</p>
 
-        <form className="auth-form" onSubmit={handleSubmit} noValidate>
-          <div className="auth-field">
+        <form className="fx-auth-form" onSubmit={handleSubmit} noValidate>
+          <div className="fx-auth-field">
             <label htmlFor="name">Full Name</label>
-            <div className="auth-input">
+            <div className="fx-auth-input">
               <User size={18} aria-hidden="true" />
               <input
                 id="name"
@@ -57,9 +58,9 @@ export default function Register() {
             </div>
           </div>
 
-          <div className="auth-field">
+          <div className="fx-auth-field">
             <label htmlFor="email">Institutional Email</label>
-            <div className="auth-input">
+            <div className="fx-auth-input">
               <Mail size={18} aria-hidden="true" />
               <input
                 id="email"
@@ -69,15 +70,15 @@ export default function Register() {
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
-            <div className="auth-hint">
+            <div className="fx-auth-hint">
               <Info size={14} aria-hidden="true" />
               Use your Inspiria institutional email (@inspiria.edu.in)
             </div>
           </div>
 
-          <div className="auth-field">
+          <div className="fx-auth-field">
             <label htmlFor="password">Password</label>
-            <div className="auth-input">
+            <div className="fx-auth-input">
               <Lock size={18} aria-hidden="true" />
               <input
                 id="password"
@@ -94,15 +95,15 @@ export default function Register() {
                 {show ? <Eye size={18} /> : <EyeOff size={18} />}
               </button>
             </div>
-            <div className="auth-hint">
+            <div className="fx-auth-hint">
               <Info size={14} aria-hidden="true" />
               Use 12–128 characters.
             </div>
           </div>
 
-          <div className="auth-field">
+          <div className="fx-auth-field">
             <label htmlFor="confirm">Confirm Password</label>
-            <div className="auth-input">
+            <div className="fx-auth-input">
               <Lock size={18} aria-hidden="true" />
               <input
                 id="confirm"
@@ -121,19 +122,19 @@ export default function Register() {
             </div>
           </div>
 
-          {error && <div className="auth-error">{error}</div>}
+          {error && <div className="fx-auth-error">{error}</div>}
 
-          <button className="auth-button" type="submit">
+          <button className="fx-auth-button" type="submit">
             Send Verification Code <ArrowRight size={18} />
           </button>
         </form>
 
-        <div className="auth-divider">OR</div>
-        <button className="auth-button auth-button-outline" type="button">
-          Continue with Google
+        <div className="fx-auth-divider">OR</div>
+        <button className="fx-auth-button fx-auth-button-outline" type="button">
+          <img src={google} alt="" /> Continue with Google
         </button>
 
-        <p className="auth-switch">
+        <p className="fx-auth-switch">
           Already have an account? <Link to="/sign-in">Sign In</Link>
         </p>
       </div>

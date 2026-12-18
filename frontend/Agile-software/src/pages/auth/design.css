@@ -54,3 +54,35 @@
 .fx-verify .fx-auth-switch{left:0;right:0;top:calc(652 * var(--u));font-size:calc(23 * var(--u));color:#34436f}
 .fx-verify hr{left:calc(61 * var(--u));width:calc(581 * var(--u));top:calc(709 * var(--u));border:0;border-top:calc(2 * var(--u)) solid #dde2ee}
 .fx-verify .fx-auth-card>.fx-back{left:0;right:0;top:calc(739 * var(--u));display:flex;justify-content:center;align-items:center;gap:calc(24 * var(--u));font-size:calc(24 * var(--u))}
+
+.fx-register .fx-auth-card{height:calc(824 * var(--u))}
+.fx-register h1{top:calc(60 * var(--u));font-size:calc(39 * var(--u))}
+.fx-register .fx-auth-subtitle{top:calc(119 * var(--u));font-size:calc(22 * var(--u))}
+.fx-register .fx-auth-field{left:calc(82 * var(--u));width:calc(538 * var(--u));text-align:left}
+.fx-register .fx-auth-field:nth-of-type(1){top:calc(146 * var(--u))}
+.fx-register .fx-auth-field:nth-of-type(2){top:calc(241 * var(--u))}
+.fx-register .fx-auth-field:nth-of-type(3){top:calc(361 * var(--u))}
+.fx-register .fx-auth-field:nth-of-type(4){top:calc(476 * var(--u))}
+.fx-register label{display:block;font-size:calc(18 * var(--u));font-weight:600;color:#050b24;height:calc(28 * var(--u))}
+.fx-register .fx-auth-input{height:calc(50 * var(--u))}
+.fx-register .fx-auth-input input{font-size:calc(18 * var(--u))}
+.fx-register .fx-auth-hint{display:flex;align-items:center;gap:calc(10 * var(--u));margin-top:calc(9 * var(--u));font-size:calc(17 * var(--u));color:#34436f}
+.fx-register .fx-auth-hint svg{width:calc(20 * var(--u));height:calc(20 * var(--u));color:#1668d8}
+.fx-register .fx-auth-error{top:calc(573 * var(--u))}
+.fx-register form .fx-auth-button{left:calc(82 * var(--u));top:calc(596 * var(--u));width:calc(538 * var(--u));height:calc(56 * var(--u));font-size:calc(22 * var(--u))}
+.fx-register .fx-auth-divider{left:calc(82 * var(--u));width:calc(538 * var(--u));top:calc(643 * var(--u));display:flex;align-items:center;gap:calc(30 * var(--u));font-size:calc(18 * var(--u));color:#34436f}
+.fx-register .fx-auth-card>.fx-auth-button-outline{left:calc(82 * var(--u));top:calc(681 * var(--u));width:calc(538 * var(--u));height:calc(55 * var(--u));gap:calc(18 * var(--u));background:#fff;color:#04145c;border:calc(2 * var(--u)) solid #cdd6e8;font-size:calc(21 * var(--u))}
+.fx-register .fx-auth-switch{left:0;right:0;top:calc(765 * var(--u));font-size:calc(20 * var(--u));color:#34436f}
+
+.fx-register h1{top:calc(26 * var(--u))}
+.fx-register .fx-auth-subtitle{top:calc(83 * var(--u))}
+.fx-register label{height:calc(32 * var(--u))}
+.fx-register .fx-auth-field:nth-of-type(1){top:calc(140 * var(--u))}
+.fx-register .fx-auth-field:nth-of-type(2){top:calc(237 * var(--u))}
+.fx-register .fx-auth-field:nth-of-type(3){top:calc(355 * var(--u))}
+.fx-register .fx-auth-field:nth-of-type(4){top:calc(468 * var(--u))}
+.fx-register .fx-auth-hint{margin-top:calc(5 * var(--u))}
+.fx-register .fx-auth-error{top:calc(625 * var(--u));font-size:calc(15 * var(--u))}
+.fx-register form .fx-auth-button{top:calc(566 * var(--u))}
+.fx-register .fx-auth-divider{top:calc(644 * var(--u))}
+.fx-register .fx-auth-switch{top:calc(764 * var(--u))}
