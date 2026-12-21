@@ -1,7 +1,7 @@
 /**
  * FILE GUIDE
- * Teacher administration HTTP routes. Uses the existing login-access JWT strategy,
- * TeacherRoleGuard, Swagger Bearer authorization and the service for operations. Supplies
+ * Teacher administration HTTP routes. Uses the global JWT and policy guards,
+ * Swagger Bearer authorization and the service for operations. Supplies
  * Argon2id hashing when creating an account.
  */
 
@@ -15,9 +15,8 @@ import {
   Post,
   Query,
   Req,
-  UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
+import { RequirePermission } from '../auth/require-permission.decorator';
 import argon2 from 'argon2';
 import { ApiBearerAuth, ApiQuery, ApiBody } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -28,7 +27,6 @@ import {
   UpdateAccountRoleDto,
   UpdateAccountStatusDto,
 } from './dto/teacher-account.dto';
-import { TeacherRoleGuard, } from './guards/teacher-role.guard';
 import { TeacherAccountsService, } from './teacher-accounts.service';
 
 type AuthenticatedRequest = Request & {
@@ -36,7 +34,7 @@ type AuthenticatedRequest = Request & {
 };
 
 @Controller('teacher/accounts')
-@UseGuards(AuthGuard('login-access'), TeacherRoleGuard)
+@RequirePermission('user:manage')
 @ApiBearerAuth('access-token')
 export class TeacherAccountsController {
 

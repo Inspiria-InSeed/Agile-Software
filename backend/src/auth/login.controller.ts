@@ -5,6 +5,7 @@
  * manages refresh cookies.
  */
 
+import { Public } from './public.decorator';
 import {
   Controller,
   Post,
@@ -15,7 +16,6 @@ import {
   Res,
   HttpCode,
   HttpStatus,
-  UseGuards,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
@@ -28,11 +28,10 @@ import {
   ApiBody,
   ApiConsumes,
 } from '@nestjs/swagger';
-import { AuthGuard } from '@nestjs/passport';
+import { Authenticated } from './authenticated.decorator';
 import type { CookieOptions, Request, Response } from 'express';
 import { LoginService } from './login.service';
-import { AuthRateLimitGuard, } from './auth-rate-limit.guard';
-import { AuthOriginGuard, } from './auth-origin.guard';
+import { LoginEntry } from './login-entry.decorator';
 import { LoginDto } from './dto/login.dto';
 import { GoogleIdTokenDto, } from './dto/google-id-token.dto';
 import type {
@@ -60,12 +59,13 @@ export const REFRESH_COOKIE_PATH = '/api/auth';
   description: 'Too many authentication requests',
 })
 @Controller('auth')
-@UseGuards(AuthRateLimitGuard, AuthOriginGuard)
+@LoginEntry()
 export class LoginController {
 
   constructor(private readonly loginService: LoginService) { }
 
   // Receive email and password, then deliver the access token and refresh cookie.
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
@@ -98,6 +98,7 @@ export class LoginController {
   }
 
   // Receive a Google ID token and deliver credentials for an existing linked account.
+  @Public()
   @Post('login/google')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
@@ -116,10 +117,10 @@ export class LoginController {
   }
 
   // Link the verified Google identity to the current authenticated account.
+  @Authenticated()
   @Post('google/link')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  @UseGuards(AuthGuard('login-access'))
   @ApiBearerAuth('access-token')
   @ApiOperation({
     summary: 'Link Google to the authenticated account',
@@ -149,6 +150,7 @@ export class LoginController {
 
   // Read the refresh cookie and rotate the session credentials. Clear invalid cookies on
   // authentication failure.
+  @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
@@ -189,6 +191,7 @@ export class LoginController {
   // T014: end the current session.
 
   // End the session represented by the refresh cookie and clear that cookie.
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @Header('Cache-Control', 'no-store')
@@ -219,6 +222,7 @@ export class LoginController {
   // T014: end every session of the authenticated user.
 
   // Use the verified user identity to revoke every session belonging to this user.
+  @Authenticated()
   @Post('logout-all')
   @HttpCode(HttpStatus.NO_CONTENT)
   @Header('Cache-Control', 'no-store')
@@ -231,7 +235,6 @@ export class LoginController {
       example: {},
     },
   })
-  @UseGuards(AuthGuard('login-access'))
   @ApiBearerAuth('access-token')
   @ApiOperation({
     summary: 'End every session of the authenticated user (logout of all devices)',

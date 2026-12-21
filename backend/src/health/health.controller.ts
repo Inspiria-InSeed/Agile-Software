@@ -4,6 +4,7 @@
  * database availability.
  */
 
+import { Public } from '../auth/public.decorator';
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { HealthService } from './health.service';
@@ -14,6 +15,7 @@ export class HealthController {
   constructor(private readonly healthService: HealthService) { }
 
   // Translate the readiness check into an HTTP response.
+  @Public()
   @Get()
   async getHealth(
     @Res() res: Response

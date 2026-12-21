@@ -9,6 +9,7 @@ import {
   Module,
   DynamicModule,
 } from '@nestjs/common';
+import { AuthorizationModule } from './auth/authorization.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
@@ -25,6 +26,7 @@ import { isLoginEnabled, } from './config/login-activation.config';
     PrismaModule,
     HealthModule,
     AuthModule,
+    AuthorizationModule,
   ],
   controllers: [
     AppController,

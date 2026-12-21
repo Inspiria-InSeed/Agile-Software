@@ -4,6 +4,7 @@
  * HTTP request, passes it to the appropriate code and returns a response.
  */
 
+import { Public } from './auth/public.decorator';
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOperation, ApiBadRequestResponse } from '@nestjs/swagger';
 import { AppService } from './app.service';
@@ -15,12 +16,14 @@ export class AppController {
   constructor(private readonly appService: AppService) { }
 
   // GET /api: return the basic greeting.
+  @Public()
   @Get()
   getHello(): string {
     return this.appService.getHello();
   }
 
   // GET /api/sample: demonstrate search and page slicing using in-memory sample records.
+  @Public()
   @Get('sample')
   @ApiOperation({
     summary: 'Test pagination, filtering and DTO validation',

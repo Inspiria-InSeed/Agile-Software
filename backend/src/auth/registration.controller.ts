@@ -4,6 +4,7 @@
  * registration services and documents the HTTP responses for Swagger.
  */
 
+import { Public } from './public.decorator';
 import {
   Body,
   Controller,
@@ -44,6 +45,7 @@ export class RegistrationController {
 
   // Begin registration; the response contains the temporary registration ID, not a
   // logged-in session.
+  @Public()
   @Post('register')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
@@ -97,6 +99,7 @@ export class RegistrationController {
   // T012.11 — Enforce verification request rate limits.
 
   // Verify the submitted OTP and return the created account.
+  @Public()
   @Post('register/verify')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -161,6 +164,7 @@ export class RegistrationController {
   // T012.11 — Enforce durable rolling-window rate limits.
 
   // Request a replacement verification code for an existing challenge.
+  @Public()
   @Post('register/resend')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
