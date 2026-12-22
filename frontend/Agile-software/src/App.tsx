@@ -1,3 +1,4 @@
+import TeacherWorkspace from './pages/teacher/TeacherWorkspace'
 import { Navigate, Route, Routes } from 'react-router-dom'
 
 import SignIn from './pages/auth/SignIn'
@@ -24,6 +25,8 @@ export default function App() {
       />
 
       <Route path="/workspace" element={<Workspace />} />
+      <Route path="/teacher" element={<TeacherWorkspace />} />
+
 
     </Routes>
   )
