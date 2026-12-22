@@ -10,7 +10,7 @@ import { getPermission } from './permissions';
 import type { AppRole, PermissionAction, ResourceType } from './permissions';
 
 interface ResourceRecord {
-  teamId: string;
+  teamId: string | null;
   assigneeId?: string | null;
   available?: boolean;
 }
@@ -64,7 +64,12 @@ export class TeamScopeService {
     let role: AppRole = globalRole;
 
     if (globalRole !== 'TEACHER') {
-      const team = await this.prisma.team.findUnique({
+  // Only teachers can access unassigned projects.
+  if (resource.teamId === null) {
+    throw new NotFoundException('Resource not found');
+  }
+
+  const team = await this.prisma.team.findUnique({
         where: { id: resource.teamId },
         select: {
           leaderId: true,

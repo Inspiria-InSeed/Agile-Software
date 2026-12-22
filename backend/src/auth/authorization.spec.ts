@@ -109,6 +109,7 @@ describe('T015 global authentication and MVP authorization', () => {
   const teamB = '550e8400-e29b-41d4-a716-446655440021';
   const projectA = '550e8400-e29b-41d4-a716-446655440030';
   const projectB = '550e8400-e29b-41d4-a716-446655440031';
+  const unassignedProject = '550e8400-e29b-41d4-a716-446655440032';
   const storyA = '550e8400-e29b-41d4-a716-446655440040';
   const storyB = '550e8400-e29b-41d4-a716-446655440041';
   const ownTask = '550e8400-e29b-41d4-a716-446655440050';
@@ -146,6 +147,9 @@ describe('T015 global authentication and MVP authorization', () => {
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => {
         if (where.id === projectA) return { owningTeamId: teamA };
         if (where.id === projectB) return { owningTeamId: teamB };
+        if (where.id === unassignedProject) {
+            return { owningTeamId: null };
+}
         return null;
       }),
     },
@@ -291,6 +295,32 @@ describe('T015 global authentication and MVP authorization', () => {
     await request(app.getHttpServer()).post(`${base}/projects/${projectB}/stories`)
       .set('Authorization', bearer()).expect(201);
   });
+
+  it('allows only teachers to read an unassigned project', async () => {
+  const server = app.getHttpServer();
+
+  // Student cannot access an unassigned project.
+  await request(server)
+    .get(`${base}/projects/${unassignedProject}`)
+    .set('Authorization', bearer())
+    .expect(404);
+
+  // Team Leader cannot access it either.
+  leaderId = userId;
+
+  await request(server)
+    .get(`${base}/projects/${unassignedProject}`)
+    .set('Authorization', bearer())
+    .expect(404);
+
+  // Teacher can access an unassigned project.
+  globalRole = 'TEACHER';
+
+  await request(server)
+    .get(`${base}/projects/${unassignedProject}`)
+    .set('Authorization', bearer())
+    .expect(200);
+});
 
   it('restricts students to their persisted team and rejects missing IDs', async () => {
     const server = app.getHttpServer();

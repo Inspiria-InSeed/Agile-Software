@@ -135,7 +135,7 @@ model Project {
   title        String
   description  String?
   type         String    @default("SCRUM")
-  owningTeamId String    @map("owning_team_id") @db.Uuid
+  owningTeamId String?    @map("owning_team_id") @db.Uuid
   startDate    DateTime? @map("start_date") @db.Date
   deadline     DateTime? @db.Date
   archivedAt   DateTime? @map("archived_at") @db.Timestamptz(6)
@@ -143,7 +143,7 @@ model Project {
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   // Prisma relation fields; these do not create additional database columns.
-  owningTeam      Team                   @relation(fields: [owningTeamId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  owningTeam      Team?                   @relation(fields: [owningTeamId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   changeRequests  ProjectChangeRequest[]
   issueCounter    ProjectIssueCounter?
   issues          Issue[]
