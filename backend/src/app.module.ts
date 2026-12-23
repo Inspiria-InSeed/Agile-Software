@@ -21,6 +21,7 @@ import { AppService } from './app.service';
 import { isRegistrationEnabled, } from './config/registration-activation.config';
 import { isLoginEnabled, } from './config/login-activation.config';
 import { ProjectsModule } from './projects/projects.module';
+import { TeamsModule } from './teams/teams.module';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ export class AppModule {
             LoginModule,
             TeacherAccountsModule,
             ProjectsModule,
+            TeamsModule,
           ]
           : []),
       ],

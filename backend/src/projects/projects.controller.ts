@@ -2,6 +2,9 @@ import {
   Body,
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -24,6 +27,8 @@ import type { VerifiedAccessIdentity } from '../auth/access-token-verification.s
 
 import { CreateProjectDto } from './dto/create-project.dto';
 import { ListProjectsQueryDto } from './dto/list-projects-query.dto';
+import { AssignTeamDto } from './dto/assign-team.dto';
+import { CreateTeamDto } from '../teams/dto/create-team.dto';
 import { ProjectsService } from './projects.service';
 
 type AuthenticatedRequest = Request & {
@@ -95,5 +100,52 @@ listProjects(
       request.user.userId,
       dto,
     );
+  }
+
+  // The guard verifies the persisted owning team before retrieval.
+  @Get(':id')
+  @RequirePermission('project:read', { param: 'id' })
+  @ApiOperation({ summary: 'Get an accessible project by ID' })
+  @ApiOkResponse({ description: 'Project details and assigned team' })
+  @ApiResponse({ status: 401, description: 'Authentication required' })
+  @ApiResponse({ status: 404, description: 'Project not found or inaccessible' })
+  getProjectDetails(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.projectsService.getProjectDetails(request.user.userId, id);
+  }
+
+  @Patch(':id/team')
+  @RequirePermission('project:assign-team', { param: 'id' })
+  @ApiOperation({ summary: 'Assign an existing free team to an unassigned project' })
+  @ApiBody({ type: AssignTeamDto })
+  @ApiOkResponse({ description: 'Project with its assigned team' })
+  @ApiResponse({ status: 403, description: 'Only teachers can assign teams' })
+  @ApiResponse({ status: 404, description: 'Project or team not found' })
+  @ApiResponse({ status: 409, description: 'Project or team is not available for assignment' })
+  assignTeam(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: AssignTeamDto,
+  ) {
+    return this.projectsService.assignTeam(request.user.userId, id, dto);
+  }
+
+  @Post(':id/team')
+  @RequirePermission('project:assign-team', { param: 'id' })
+  @ApiOperation({ summary: 'Create a team with selected students and assign it atomically' })
+  @ApiBody({ type: CreateTeamDto })
+  @ApiCreatedResponse({ description: 'Team created and assigned to project' })
+  @ApiResponse({ status: 400, description: 'Invalid team details or students' })
+  @ApiResponse({ status: 403, description: 'Only teachers can assign teams' })
+  @ApiResponse({ status: 404, description: 'Project not found or inaccessible' })
+  @ApiResponse({ status: 409, description: 'Project is not available for assignment' })
+  createAndAssignTeam(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: CreateTeamDto,
+  ) {
+    return this.projectsService.createAndAssignTeam(request.user.userId, id, dto);
   }
 }

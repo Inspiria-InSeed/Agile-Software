@@ -111,6 +111,13 @@ export class TeamScopeService {
     }
   }
 
+  // Teachers see all teams; other active accounts see only their memberships.
+  async teamReadFilter(userId: string): Promise<Prisma.TeamWhereInput> {
+    const role = await this.getGlobalRole(userId);
+    if (role === 'TEACHER') return {};
+    return { memberships: { some: { userId } } };
+  }
+
   /**
    * Project-list services MUST apply this database filter to the query
    * and its count. A list permission alone does not grant record access.
