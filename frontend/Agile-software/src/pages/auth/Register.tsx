@@ -1,3 +1,4 @@
+// Collects account details and starts the email-verification flow.
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -219,6 +220,18 @@ export default function Register() {
             <ArrowRight size={18} />
           </button>
         </form>
+
+        <div className="fx-auth-divider">OR</div>
+
+        <button
+          className="fx-auth-button fx-auth-button-outline"
+          type="button"
+          title="Google integration is not connected yet"
+          onClick={() => setError('Google sign-in is not connected yet. Register with your institutional email instead.')}
+        >
+          <img src={google} alt="" />
+          Continue with Google
+        </button>
 
         <p className="fx-auth-switch">
           Already have an account?{' '}

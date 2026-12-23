@@ -1,10 +1,16 @@
-export interface AuthUser {
-  id: string
-  name: string
-  email: string
-  globalRole: 'TEACHER' | 'STUDENT'
-  status: string
-}
+// Central fetch wrapper adds API defaults and surfaces server errors to feature-level callers.
+export async function apiRequest<T>(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(`/api${endpoint}`, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
 
 export interface LoginResponse {
   accessToken: string
