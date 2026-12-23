@@ -1,4 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* Shared auth primitives serve registration and verification; sign-in overrides stay scoped below. */
 .fx{--u:max(.55px,min(.0625vw,.11111vh));min-height:100vh;display:grid;place-items:center;text-align:center;font-family:Inter,system-ui,sans-serif;background:#f4f7fe url(../../assets/auth/bg.jpg) center/100% 100% no-repeat}
 .fx *{box-sizing:border-box;margin:0;padding:0;font-family:inherit;line-height:1.25}
 .fx button{border:0;background:none;cursor:pointer}
@@ -13,29 +14,12 @@
 .fx .fx-auth-button{display:flex;align-items:center;justify-content:center;gap:calc(24 * var(--u));background:#0344b0;color:#fff;font-weight:600;border-radius:calc(12 * var(--u))}
 .fx .fx-auth-error{left:0;right:0;color:#c0182b;font-size:calc(16 * var(--u))}
 .fx input:focus-visible,.fx button:focus-visible,.fx a:focus-visible{outline:2px solid #0344b0;outline-offset:2px}
-
-.fx-signin .fx-auth-art{left:calc(189 * var(--u));top:calc(12 * var(--u));width:calc(324 * var(--u))}
-.fx-signin h1{top:calc(208 * var(--u));font-size:calc(44 * var(--u))}
-.fx-signin .fx-auth-subtitle{top:calc(264 * var(--u));font-size:calc(24 * var(--u))}
-.fx-signin .fx-auth-field{left:calc(82 * var(--u));width:calc(538 * var(--u));text-align:left}
-.fx-signin .fx-auth-field:nth-of-type(1){top:calc(313 * var(--u))}
-.fx-signin .fx-auth-field:nth-of-type(2){top:calc(413 * var(--u))}
-.fx-signin label{display:block;font-size:calc(20 * var(--u));font-weight:600;color:#050b24;height:calc(32 * var(--u))}
+/* Shared auth input primitive keeps icons and text vertically centered across auth screens. */
 .fx-auth-input{display:flex;align-items:center;gap:calc(23 * var(--u));height:calc(50 * var(--u));padding:0 calc(18 * var(--u));border:calc(2 * var(--u)) solid #cdd6e8;border-radius:calc(10 * var(--u));color:#34436f}
 .fx-auth-input:focus-within{border-color:#0344b0}
 .fx-auth-input input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:calc(20 * var(--u));color:#04145c}
 .fx input::placeholder{color:#47557f}
-.fx .fx-auth-input button{color:#34436f;display:flex}
-.fx-signin .fx-auth-row{left:calc(83 * var(--u));width:calc(537 * var(--u));top:calc(508 * var(--u));display:flex;justify-content:space-between;font-size:calc(20 * var(--u))}
-.fx-signin .fx-auth-row label{display:flex;align-items:center;gap:calc(11 * var(--u));font-weight:400;color:#34436f;height:auto}
-.fx-signin .fx-auth-row input{width:calc(22 * var(--u));height:calc(22 * var(--u))}
-.fx-signin .fx-auth-error{top:calc(537 * var(--u))}
-.fx-signin form .fx-auth-button{left:calc(82 * var(--u));top:calc(560 * var(--u));width:calc(538 * var(--u));height:calc(57 * var(--u));font-size:calc(24 * var(--u))}
-.fx-signin .fx-auth-divider{left:calc(82 * var(--u));width:calc(538 * var(--u));top:calc(637 * var(--u));display:flex;align-items:center;gap:calc(30 * var(--u));font-size:calc(18 * var(--u));color:#34436f}
-.fx-auth-divider::before,.fx-auth-divider::after{content:'';flex:1;border-top:calc(2 * var(--u)) solid #d5dcea}
-.fx-signin .fx-auth-card>.fx-auth-button-outline{left:calc(82 * var(--u));top:calc(678 * var(--u));width:calc(538 * var(--u));height:calc(55 * var(--u));gap:calc(18 * var(--u));background:#fff;color:#04145c;border:calc(2 * var(--u)) solid #cdd6e8;font-size:calc(22 * var(--u))}
-.fx-auth-button-outline img{width:calc(36 * var(--u));mix-blend-mode:multiply}
-.fx-signin .fx-auth-switch{left:0;right:0;top:calc(758 * var(--u));font-size:calc(21 * var(--u));color:#34436f}
+.fx .fx-auth-input button{display:flex;color:#34436f}
 
 .fx-verify .fx-auth-card{height:calc(809 * var(--u))}
 .fx-verify .fx-auth-art{left:calc(206 * var(--u));top:calc(30 * var(--u));width:calc(295 * var(--u))}
@@ -86,3 +70,502 @@
 .fx-register form .fx-auth-button{top:calc(566 * var(--u))}
 .fx-register .fx-auth-divider{top:calc(644 * var(--u))}
 .fx-register .fx-auth-switch{top:calc(764 * var(--u))}
+
+/* The sign-in screen uses its own split layout without changing registration or verification. */
+.fx.fx-signin {
+  --u: 1px;
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 32px;
+  background:
+    radial-gradient(ellipse at 12% 18%, rgb(0 68 229 / 7%), transparent 32%),
+    radial-gradient(ellipse at 88% 82%, rgb(10 42 120 / 6%), transparent 30%),
+    #f6f8fc;
+  text-align: left;
+}
+
+.fx.fx-signin .fx-auth-card {
+  display: grid;
+  grid-template-columns: minmax(300px, .86fr) minmax(420px, 1.14fr);
+  width: min(980px, 100%);
+  height: auto;
+  min-height: 620px;
+  overflow: hidden;
+  border: 1px solid #e4e9f2;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(19 39 80 / 13%);
+}
+
+.fx.fx-signin .fx-auth-card > * {
+  position: relative;
+}
+
+.fx-signin-visual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 32px;
+  background: linear-gradient(150deg, #0a2a78 0%, #123e9d 58%, #1c52b8 100%);
+  color: #fff;
+  isolation: isolate;
+}
+
+.fx-signin-visual::before,
+.fx-signin-visual::after {
+  position: absolute;
+  z-index: -1;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 50%;
+  content: '';
+}
+
+.fx-signin-visual::before {
+  top: 135px;
+  right: -155px;
+  width: 330px;
+  height: 330px;
+}
+
+.fx-signin-visual::after {
+  right: -95px;
+  bottom: -180px;
+  width: 390px;
+  height: 390px;
+  background: rgb(255 255 255 / 4%);
+}
+
+.fx-signin-brand {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.fx-signin-brand-mark {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: #fff;
+  color: #0a2a78;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -.3px;
+}
+
+.fx-signin-brand strong,
+.fx-signin-brand small {
+  display: block;
+}
+
+.fx-signin-brand strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.fx-signin-brand small {
+  margin-top: 4px;
+  color: #c4d4fa;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+}
+
+.fx-signin-art-wrap {
+  display: grid;
+  flex: 1;
+  min-height: 200px;
+  place-items: center;
+  padding: 20px 0 6px;
+}
+
+.fx.fx-signin .fx-signin-art-wrap .fx-auth-art {
+  position: static;
+  display: block;
+  width: min(100%, 300px);
+  max-height: 245px;
+  object-fit: contain;
+  padding: 8px;
+  border-radius: 14px;
+  background: #fff;
+  mix-blend-mode: normal;
+  box-shadow: 0 16px 34px rgb(4 17 58 / 24%);
+}
+
+.fx-signin-promo {
+  position: relative;
+  z-index: 1;
+  padding: 4px 0 18px;
+}
+
+.fx-signin-kicker {
+  color: #f5cf54;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.35px;
+}
+
+.fx-signin-promo h2 {
+  max-width: 300px;
+  margin: 12px 0 9px;
+  color: #fff;
+  font-size: clamp(24px, 2.4vw, 30px);
+  font-weight: 700;
+  letter-spacing: -.6px;
+  line-height: 1.15;
+}
+
+.fx-signin-promo p {
+  max-width: 300px;
+  color: #d3def7;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.fx-signin-visual-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-top: 16px;
+  border-top: 1px solid rgb(255 255 255 / 17%);
+  color: #d3def7;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.fx-signin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5b700;
+  box-shadow: 0 0 0 4px rgb(245 183 0 / 16%);
+}
+
+.fx-signin-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 48px clamp(36px, 6vw, 72px);
+}
+
+.fx-signin-content {
+  width: min(100%, 390px);
+}
+
+.fx-signin-eyebrow {
+  display: inline-flex;
+  padding: 6px 9px;
+  border-radius: 5px;
+  background: #eef4ff;
+  color: #1d4ed8;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.fx.fx-signin .fx-signin-content h1 {
+  position: static;
+  margin-top: 16px;
+  color: #0f172a;
+  font-size: 32px;
+  font-weight: 750;
+  letter-spacing: -1px;
+  line-height: 1.15;
+}
+
+.fx-signin-content > .fx-auth-subtitle {
+  position: static;
+  margin: 9px 0 28px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fx.fx-signin .fx-auth-form {
+  display: grid;
+  gap: 19px;
+  position: static;
+}
+
+.fx.fx-signin .fx-auth-form > * {
+  position: static;
+}
+
+.fx.fx-signin .fx-auth-field,
+.fx.fx-signin .fx-auth-field:nth-of-type(1),
+.fx.fx-signin .fx-auth-field:nth-of-type(2) {
+  position: static;
+  width: 100%;
+  text-align: left;
+}
+
+.fx-signin .fx-auth-field label {
+  display: block;
+  height: auto;
+  margin-bottom: 8px;
+  color: #26344c;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.fx.fx-signin .fx-auth-input {
+  display: flex;
+  height: 48px;
+  gap: 11px;
+  padding: 0 13px;
+  border: 1px solid #d9e0eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #71809a;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.fx.fx-signin .fx-auth-input:focus-within {
+  border-color: #3768d9;
+  box-shadow: 0 0 0 3px rgb(0 68 229 / 10%);
+}
+
+.fx-signin .fx-auth-input svg {
+  width: 17px;
+  height: 17px;
+}
+
+.fx-signin .fx-signin-input-icon {
+  display: grid;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  color: #71809a;
+  line-height: 0;
+}
+
+.fx-signin .fx-signin-input-icon svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+
+.fx-signin .fx-auth-input input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #0f172a;
+  font-size: 13px;
+}
+
+.fx-signin .fx-auth-input input::placeholder {
+  color: #94a0b3;
+}
+
+.fx-signin .fx-auth-input button {
+  display: flex;
+  flex: 0 0 30px;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  color: #64748b;
+}
+
+.fx-signin .fx-auth-input button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.fx-signin-password-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.fx-signin-password-label label {
+  margin-bottom: 8px;
+}
+
+.fx.fx-signin .fx-auth-error {
+  position: static;
+  color: #b42332;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.fx.fx-signin .fx-auth-form .fx-auth-button {
+  position: static;
+  display: flex;
+  width: 100%;
+  height: 49px;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 2px;
+  border-radius: 8px;
+  background: #0044e5;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background .15s ease, transform .15s ease;
+}
+
+.fx-signin .fx-auth-form .fx-auth-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #0035b8;
+}
+
+.fx-signin .fx-auth-form .fx-auth-button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.fx-signin .fx-auth-divider {
+  position: static;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  margin: 21px 0;
+  color: #94a0b3;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .8px;
+}
+
+.fx-signin .fx-auth-divider::before,
+.fx-signin .fx-auth-divider::after {
+  border-top: 1px solid #e5e9f0;
+}
+
+.fx.fx-signin .fx-auth-card .fx-auth-button-outline {
+  position: static;
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  justify-content: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #d9e0eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #26344c;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.fx-signin .fx-auth-button-outline:hover {
+  border-color: #b8c8e8;
+  background: #f8faff;
+}
+
+.fx-signin .fx-auth-button-outline img {
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+.fx-signin .fx-demo-login span {
+  display: grid;
+  gap: 3px;
+}
+
+.fx-signin .fx-demo-login small {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.fx-signin .fx-auth-switch {
+  position: static;
+  margin-top: 22px;
+  color: #64748b;
+  font-size: 11px;
+  text-align: center;
+}
+
+.fx-signin .fx-auth-switch a {
+  color: #0044e5;
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .fx.fx-signin {
+    padding: 18px;
+  }
+
+  .fx.fx-signin .fx-auth-card {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(520px, 100%);
+    min-height: 0;
+  }
+
+  .fx-signin-visual {
+    min-height: 210px;
+    padding: 22px 26px;
+  }
+
+  .fx-signin-art-wrap {
+    display: none;
+  }
+
+  .fx-signin-promo {
+    padding: 22px 0 16px;
+  }
+
+  .fx-signin-promo h2 {
+    max-width: 380px;
+    margin: 8px 0 5px;
+    font-size: 24px;
+  }
+
+  .fx-signin-promo p {
+    max-width: 420px;
+    font-size: 11px;
+  }
+
+  .fx-signin-visual-footer {
+    padding-top: 12px;
+  }
+
+  .fx-signin-panel {
+    padding: 34px clamp(24px, 8vw, 48px);
+  }
+}
+
+@media (max-width: 420px) {
+  .fx.fx-signin {
+    padding: 0;
+    background: #fff;
+  }
+
+  .fx.fx-signin .fx-auth-card {
+    width: 100%;
+    min-height: 100vh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .fx-signin-visual {
+    min-height: 195px;
+    padding: 20px 22px;
+  }
+
+  .fx-signin-panel {
+    align-items: flex-start;
+    padding: 28px 22px;
+  }
+}

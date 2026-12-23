@@ -1,10 +1,12 @@
-import TeacherWorkspace from './pages/teacher/TeacherWorkspace'
+// Maps public URLs to isolated page modules; each feature page owns its own error boundary.
 import { Navigate, Route, Routes } from 'react-router-dom'
 
 import SignIn from './pages/auth/SignIn'
 import Register from './pages/auth/Register'
 import VerifyEmail from './pages/auth/VerifyEmail'
-import Workspace from './pages/Workspace'
+import WorkspacePage from './pages/WorkspacePage'
+import TeamsPage from './pages/TeamsPage'
+import SettingsPage from './pages/SettingsPage'
 
 export default function App() {
   return (
@@ -24,8 +26,10 @@ export default function App() {
         element={<VerifyEmail />}
       />
 
-      <Route path="/workspace" element={<Workspace />} />
-      <Route path="/teacher" element={<TeacherWorkspace />} />
+      <Route path="/workspace" element={<WorkspacePage />} />
+      <Route path="/teams" element={<TeamsPage />} />
+      <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/teacher" element={<Navigate to="/workspace" replace />} />
 
 
     </Routes>

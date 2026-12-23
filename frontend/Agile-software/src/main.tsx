@@ -1,3 +1,4 @@
+// Bootstraps React with strict checks and browser routing before loading the page routes.
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'

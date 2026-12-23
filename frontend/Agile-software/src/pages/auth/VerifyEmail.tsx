@@ -1,3 +1,4 @@
+// Verifies the one-time email code and manages its countdown/resend lifecycle.
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import {

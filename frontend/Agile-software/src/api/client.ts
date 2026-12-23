@@ -1,3 +1,4 @@
+// Central fetch wrapper adds API defaults and surfaces server errors to feature-level callers.
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {},
