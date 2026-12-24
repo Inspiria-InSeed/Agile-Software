@@ -7,6 +7,7 @@ import {
 import './TeacherWorkspace.css'
 import './ProjectOverview.css'
 import AddStoryModal from './AddStoryModal'
+import TasksTab from './TasksTab'
 import StoryDetailsModal from './StoryDetailsModal'
 
 // TODO (backend): replace this sample data with API calls
@@ -139,7 +140,7 @@ export default function ProjectOverview() {
           <nav className="po-tabs">
             {tabs.map(({ icon: Icon, label }) => (
               <span key={label} className={label === tab ? 'active' : ''}
-                onClick={() => (label === 'Overview' || label === 'User stories') && setTab(label)}>
+                onClick={() => ['Overview', 'User stories', 'Tasks'].includes(label) && setTab(label)}>
                 <Icon /> {label}
               </span>
             ))}
@@ -205,6 +206,8 @@ export default function ProjectOverview() {
             </section>
           </div>
           </>
+          ) : tab === 'Tasks' ? (
+            <TasksTab onStory={() => setTab('User stories')} />
           ) : (
             <UserStories />
           )}
