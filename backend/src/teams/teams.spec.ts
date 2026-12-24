@@ -8,6 +8,7 @@ import { AppModule } from '../app.module';
 import { TokenService } from '../auth/token.service';
 import { AuthRateLimitService } from '../auth/auth-rate-limit.service';
 import { HttpExceptionFilter } from '../common/filters/http-exception.filter';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TEAM_DETAILS_SELECT, TEAM_SUMMARY_SELECT } from './team-view';
 
@@ -157,6 +158,10 @@ describe('Team management API', () => {
       .expect(201).expect({
         ...team, memberCount: 2, availability: 'FREE', activeProject: null,
       });
+    expect(tx.teamMembership.findMany).toHaveBeenCalledWith({
+      where: { userId: { in: [studentA, studentB] } },
+      select: { userId: true },
+    });
     expect(tx.team.create).toHaveBeenCalledWith({ data: { name: 'Team Alpha', leaderId: null } });
     expect(tx.teamMembership.createMany).toHaveBeenCalledWith({
       data: [
@@ -171,6 +176,23 @@ describe('Team management API', () => {
       },
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects creating a team when a selected student already has a membership', async () => {
+    tx.teamMembership.findMany.mockResolvedValue([{ userId: studentA }]);
+    await create({ name: 'Team Alpha', studentIds: [studentA, studentB] })
+      .expect(409);
+    expect(tx.team.create).not.toHaveBeenCalled();
+    expect(tx.teamMembership.createMany).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('returns a conflict if the database rejects a competing membership during team creation', async () => {
+    tx.teamMembership.createMany.mockRejectedValue(new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint', { code: 'P2002', clientVersion: '7.10.1' },
+    ));
+    await create({ name: 'Team Alpha', studentIds: [studentA, studentB] }).expect(409);
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
   it('allows a free team to be created without initial members', async () => {
@@ -349,11 +371,38 @@ describe('Team management API', () => {
     });
   });
 
-  it('rejects adding a duplicate existing member without changing the team', async () => {
+  it('rejects adding a student already in any team without changing membership', async () => {
     tx.$queryRaw.mockResolvedValueOnce([team]);
     tx.teamMembership.findMany.mockResolvedValue([{ userId: studentA }]);
     await add([studentA, studentB]).expect(409);
+    expect(tx.teamMembership.findMany).toHaveBeenCalledWith({
+      where: { userId: { in: [studentA, studentB] } },
+      select: { userId: true },
+    });
     expect(tx.teamMembership.createMany).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('returns a conflict if the database rejects a competing membership during addition', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([team]);
+    tx.teamMembership.createMany.mockRejectedValue(new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint', { code: 'P2002', clientVersion: '7.10.1' },
+    ));
+    await add([studentA, studentB]).expect(409);
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('permits adding a student once their previous membership is removed', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([team]);
+    await remove(studentA).expect(204);
+    tx.$queryRaw.mockResolvedValueOnce([team]).mockResolvedValueOnce([
+      { id: studentA, globalRole: 'STUDENT', status: 'ACTIVE' },
+    ]);
+    tx.teamMembership.findMany.mockResolvedValue([]);
+    await add([studentA]).expect(201);
+    expect(tx.teamMembership.createMany).toHaveBeenCalledWith({
+      data: [{ teamId, userId: studentA, role: 'MEMBER' }],
+    });
   });
 
   it('rejects nonexistent or inactive students and empty additions', async () => {

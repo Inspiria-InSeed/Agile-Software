@@ -58,6 +58,7 @@ export class TeamsController {
   @ApiResponse({ status: 400, description: 'Invalid team or student details' })
   @ApiResponse({ status: 401, description: 'Authentication required' })
   @ApiResponse({ status: 403, description: 'Only teachers can create teams' })
+  @ApiResponse({ status: 409, description: 'A selected student already belongs to a team' })
   createTeam(
     @Req() request: AuthenticatedRequest,
     @Body() dto: CreateTeamDto,
@@ -73,7 +74,7 @@ export class TeamsController {
   @ApiResponse({ status: 400, description: 'Invalid or inactive students' })
   @ApiResponse({ status: 403, description: 'Only teachers can manage membership' })
   @ApiResponse({ status: 404, description: 'Team not found or inaccessible' })
-  @ApiResponse({ status: 409, description: 'A selected student is already a member' })
+  @ApiResponse({ status: 409, description: 'A selected student already belongs to a team' })
   addStudents(
     @Req() request: AuthenticatedRequest,
     @Param('id', new ParseUUIDPipe()) id: string,

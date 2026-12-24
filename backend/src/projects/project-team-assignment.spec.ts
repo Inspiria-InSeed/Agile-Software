@@ -37,7 +37,10 @@ describe('Project team assignment API', () => {
       update: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
     },
     team: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
-    teamMembership: { createMany: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
+    teamMembership: {
+      createMany: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      findMany: jest.fn<(...args: unknown[]) => Promise<unknown[]>>(),
+    },
     auditLog: { create: jest.fn<(...args: unknown[]) => Promise<unknown>>() },
   };
   const prisma = {
@@ -92,6 +95,7 @@ describe('Project team assignment API', () => {
     tx.project.update.mockReset().mockResolvedValue(assigned);
     tx.team.create.mockReset().mockResolvedValue(team);
     tx.teamMembership.createMany.mockReset().mockResolvedValue({ count: 1 });
+    tx.teamMembership.findMany.mockReset().mockResolvedValue([]);
     tx.auditLog.create.mockReset().mockResolvedValue({});
   });
 
@@ -174,6 +178,29 @@ describe('Project team assignment API', () => {
     await createAndAssign({ name: 'Team Alpha', studentIds: [studentId] }).expect(400);
     expect(tx.team.create).not.toHaveBeenCalled();
     expect(tx.project.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects create-and-assign if a selected student belongs to any team', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([project]).mockResolvedValueOnce([
+      { id: studentId, globalRole: 'STUDENT', status: 'ACTIVE' },
+    ]);
+    tx.teamMembership.findMany.mockResolvedValue([{ userId: studentId }]);
+    await createAndAssign({ name: 'Team Alpha', studentIds: [studentId] }).expect(409);
+    expect(tx.team.create).not.toHaveBeenCalled();
+    expect(tx.project.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects create-and-assign if a competing write violates membership uniqueness', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([project]).mockResolvedValueOnce([
+      { id: studentId, globalRole: 'STUDENT', status: 'ACTIVE' },
+    ]);
+    tx.teamMembership.createMany.mockRejectedValue(new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint', { code: 'P2002', clientVersion: '7.10.1' },
+    ));
+    await createAndAssign({ name: 'Team Alpha', studentIds: [studentId] }).expect(409);
+    expect(tx.project.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
   it('does not create a new team for an already assigned project', async () => {
