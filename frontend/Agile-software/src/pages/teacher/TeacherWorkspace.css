@@ -57,3 +57,27 @@
 .tw-team em { margin-left: auto; min-width: 77px; padding: 3px 14px; border-radius: 20px; font-size: 18px; font-style: normal; text-align: center; }
 .tw-team em.busy { min-width: 108px; background: #fdedb5; color: #3d2e00; }
 .tw-team em.free { background: #d8f3df; color: #0d5b27; }
+
+/* Create project popup */
+.tw { position: relative; }
+.tw-grid > .tw-card:first-child { overflow-y: auto; }
+.tw-overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding-top: 90px; background: rgba(2, 16, 60, 0.4); }
+.tw-modal { position: relative; width: 674px; padding: 23px 27px 24px; border-radius: 16px; background: #fff; box-shadow: 0 12px 40px #0b155040; }
+.tw .tw-modal h2 { font-size: 32px; margin-bottom: 32px; }
+.tw .tw-close { position: absolute; top: 22px; right: 26px; display: grid; place-items: center; width: 30px; height: 30px; margin: 0; padding: 0; border: 0; background: none; color: #0b1550; cursor: pointer; }
+.tw-close svg { width: 30px; height: 30px; }
+.tw-modal label { display: flex; flex-direction: column; gap: 8px; }
+.tw-modal label > span { font-size: 20px; font-weight: 700; }
+.tw-modal i { color: #d0142c; font-style: normal; }
+.tw-fields { display: grid; grid-template-columns: 1fr 204px; gap: 21px; align-items: start; margin-bottom: 16px; }
+.tw .tw-modal input, .tw .tw-modal textarea { width: 100%; margin: 0; border: 1px solid #aab4d4; border-radius: 9px; background: #fff; color: #0b1550; font: inherit; font-size: 20px; outline: 0; }
+.tw .tw-modal input { height: 44px; padding: 0 16px; }
+.tw .tw-modal textarea { height: 96px; padding: 8px 18px; resize: vertical; }
+.tw .tw-modal input:focus, .tw .tw-modal textarea:focus { border-color: #0647c2; }
+.tw-modal ::placeholder { color: #66709c; }
+.tw-modal small { font-size: 17px; color: #34407a; }
+.tw .tw-error { margin-top: 8px; font-size: 18px; color: #d0142c; }
+.tw-actions { display: flex; justify-content: flex-end; gap: 17px; margin-top: 29px; padding-top: 21px; border-top: 1px solid #d5daea; }
+.tw .tw-actions button { height: 49px; margin: 0; padding: 0; border: 1px solid #0647c2; border-radius: 9px; font: inherit; font-weight: 700; cursor: pointer; }
+.tw .tw-cancel { width: 103px; border-color: #8c96bd !important; background: #fff; color: #0b1550; }
+.tw .tw-submit { width: 174px; background: #0647c2; color: #fff; }
