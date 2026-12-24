@@ -140,7 +140,7 @@ listProjects(
   @ApiResponse({ status: 400, description: 'Invalid team details or students' })
   @ApiResponse({ status: 403, description: 'Only teachers can assign teams' })
   @ApiResponse({ status: 404, description: 'Project not found or inaccessible' })
-  @ApiResponse({ status: 409, description: 'Project is not available for assignment' })
+  @ApiResponse({ status: 409, description: 'Project is not available for assignment or a selected student already belongs to a team' })
   createAndAssignTeam(
     @Req() request: AuthenticatedRequest,
     @Param('id', new ParseUUIDPipe()) id: string,

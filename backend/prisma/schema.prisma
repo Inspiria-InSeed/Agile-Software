@@ -43,7 +43,7 @@ model User {
   authSessions            AuthSession[]
   auditLogs               AuditLog[]
   ledTeams                Team[]
-  teamMemberships         TeamMembership[]
+  teamMembership          TeamMembership?
   requestedProjectChanges ProjectChangeRequest[] @relation("ChangeRequester")
   decidedProjectChanges   ProjectChangeRequest[] @relation("ChangeDecider")
   assignedIssues          Issue[]
@@ -111,7 +111,7 @@ model Team {
 model TeamMembership {
   id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   teamId   String   @map("team_id") @db.Uuid
-  userId   String   @map("user_id") @db.Uuid
+  userId   String   @unique(map: "uq_team_memberships_user_id") @map("user_id") @db.Uuid
   role     String   @default("MEMBER")
   joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
 
@@ -120,7 +120,6 @@ model TeamMembership {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([teamId, userId], map: "uq_team_memberships_team_user")
-  @@index([userId], map: "idx_team_memberships_user_id")
   @@map("team_memberships")
 }
 

@@ -73,20 +73,14 @@ export class TeamsService {
     dto: CreateTeamDto,
   ) {
     const studentIds = dto.studentIds ?? [];
-    await this.requireActiveStudents(tx, studentIds);
+    await this.requireAvailableStudents(tx, studentIds);
 
     const team = await tx.team.create({
       data: { name: dto.name, leaderId: null },
     });
 
     if (studentIds.length > 0) {
-      await tx.teamMembership.createMany({
-        data: studentIds.map((userId) => ({
-          teamId: team.id,
-          userId,
-          role: 'MEMBER',
-        })),
-      });
+      await this.insertMemberships(tx, team.id, studentIds);
     }
 
     await tx.auditLog.create({
@@ -123,26 +117,8 @@ export class TeamsService {
     return this.prisma.$transaction(async (tx) => {
       const team = await this.lockTeam(tx, teamId);
       const studentIds = dto.studentIds;
-      await this.requireActiveStudents(tx, studentIds);
-
-      const existing = await tx.teamMembership.findMany({
-        where: { teamId: team.id, userId: { in: studentIds } },
-        select: { userId: true },
-      });
-      if (existing.length > 0) {
-        throw new ConflictException('One or more students already belong to this team');
-      }
-
-      await tx.teamMembership.createMany({
-        data: studentIds.map((userId) => ({
-          teamId: team.id, userId, role: 'MEMBER',
-        })),
-      }).catch((error: unknown) => {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-          throw new ConflictException('One or more students already belong to this team');
-        }
-        throw error;
-      });
+      await this.requireAvailableStudents(tx, studentIds);
+      await this.insertMemberships(tx, team.id, studentIds);
 
       await tx.auditLog.create({
         data: {
@@ -216,6 +192,40 @@ export class TeamsService {
       });
       return { teamId: team.id, leaderId: studentId };
     }, { isolationLevel: 'ReadCommitted', maxWait: 10000, timeout: 10000 });
+  }
+
+  // Reuse the account locks for creation, create-and-assign and member additions.
+  // A membership in any team (including a free team) makes a student unavailable.
+  private async requireAvailableStudents(
+    tx: Prisma.TransactionClient,
+    studentIds: string[],
+  ): Promise<void> {
+    await this.requireActiveStudents(tx, studentIds);
+    if (studentIds.length === 0) return;
+
+    const existing = await tx.teamMembership.findMany({
+      where: { userId: { in: studentIds } },
+      select: { userId: true },
+    });
+    if (existing.length > 0) {
+      throw new ConflictException('One or more students already belong to a team');
+    }
+  }
+
+  // The unique database index is the final safeguard against competing writes.
+  private async insertMemberships(
+    tx: Prisma.TransactionClient,
+    teamId: string,
+    studentIds: string[],
+  ): Promise<void> {
+    await tx.teamMembership.createMany({
+      data: studentIds.map((userId) => ({ teamId, userId, role: 'MEMBER' })),
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('One or more students already belong to a team');
+      }
+      throw error;
+    });
   }
 
   // Lock selected accounts in a stable order so a concurrent role/status
