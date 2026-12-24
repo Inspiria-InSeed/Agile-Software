@@ -64,3 +64,22 @@
 .po-updates li:last-child div { border: 0; }
 .po-updates .tw-avatar { width: 54px; height: 54px; font-size: 19px; }
 .po-updates small { font-size: 18px; color: #34407a; }
+
+/* Tabs: underline follows the selected tab */
+.po-tabs span:first-child { position: relative; height: 34px; }
+.po-tabs span { position: relative; }
+.po-tabs span.active::after { bottom: -18px; left: 18px; right: 18px; }
+.po-tabs span.active:first-child::after { left: 0; right: 0; }
+
+/* User stories tab */
+.po-head { display: flex; align-items: center; justify-content: space-between; margin-top: 28px; }
+.tw.po .po-head h2 { font-size: 42px; line-height: 1.2; }
+.tw .po-head button { display: flex; align-items: center; justify-content: center; gap: 12px; width: 184px; height: 56px; margin: 0; padding: 0; border: 0; border-radius: 9px; background: #0647f2; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.po-find { width: 480px; height: 48px; margin-top: 20px; }
+.tw.po .po-table { margin-top: 28px; overflow: hidden auto; max-height: 334px; border: 1px solid #c9d0e4; border-radius: 12px; background: #fff; }
+.po-line { display: grid; grid-template-columns: 163px minmax(0, 1fr); align-items: center; height: 91px; padding-left: 23px; border-bottom: 1px solid #dde2ef; text-align: left; }
+.po-line:last-child { border-bottom: 0; }
+.po-line.po-th { height: 57px; background: #f1f5fd; font-weight: 700; }
+.po-line > a { color: #0647f2; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.po-line b { display: block; font-size: 23px; }
+.tw .po-line p { overflow: hidden; max-width: 940px; margin-left: 4px; white-space: nowrap; text-overflow: ellipsis; font-size: 20px; }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Bell, Calendar, ChartNoAxesColumnIncreasing, FileText, Home, Layers,
+  Bell, Calendar, ChartNoAxesColumnIncreasing, FileText, Home, Layers, Plus,
   Search, Settings, SquareCheck, User, Users,
 } from 'lucide-react'
 import './TeacherWorkspace.css'
@@ -10,7 +10,11 @@ import './ProjectOverview.css'
 // TODO (backend): replace this sample data with API calls
 const tasks = { todo: 4, doing: 3, done: 7 }
 const sprint = { done: 6, total: 10 }
-const userStories = 3
+const stories = [
+  { key: 'AS-01', title: 'Create and manage projects', text: 'As a teacher, I should be able to create a project and write stories about it, assign teams, track the progress of the project.' },
+  { key: 'AS-02', title: 'Assign tasks to team members', text: 'As a team leader, I should be able to assign tasks to students.' },
+  { key: 'AS-03', title: 'View my assigned tasks', text: 'As a student, I should be able to view my assigned tasks.' },
+]
 
 const updates = [
   { initials: 'AR', who: 'Ananya Roy', what: 'moved AS-07 to Done', when: 'Today, 10:15 AM' },
@@ -40,11 +44,42 @@ function useFit() {
   return { zoom, height: h / zoom }
 }
 
+function UserStories() {
+  const [query, setQuery] = useState('')
+  const shown = stories.filter((st) =>
+    `${st.key} ${st.title} ${st.text}`.toLowerCase().includes(query.toLowerCase()),
+  )
+
+  return (
+    <section>
+      <div className="po-head">
+        <h2>User stories</h2>
+        <button type="button"><Plus /> Add story</button>
+      </div>
+      <label className="tw-search po-find">
+        <Search />
+        <input placeholder="Search stories..." value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+      <div className="po-table">
+        <div className="po-line po-th"><span>Key</span><span>User story</span></div>
+        {shown.map((st) => (
+          <div className="po-line" key={st.key}>
+            <a>{st.key}</a>
+            <div><b>{st.title}</b><p>{st.text}</p></div>
+          </div>
+        ))}
+        {shown.length === 0 && <div className="po-line">No stories found.</div>}
+      </div>
+    </section>
+  )
+}
+
 export default function ProjectOverview() {
+  const [tab, setTab] = useState('Overview')
   const fit = useFit()
   const total = tasks.todo + tasks.doing + tasks.done
   const stats = [
-    { icon: Layers, value: userStories, label: 'User stories' },
+    { icon: Layers, value: stories.length, label: 'User stories' },
     { icon: SquareCheck, value: total, label: 'Tasks' },
     { icon: ChartNoAxesColumnIncreasing, value: `${Math.round((tasks.done / total) * 100)}%`, label: 'Complete' },
   ]
@@ -86,11 +121,15 @@ export default function ProjectOverview() {
 
           <nav className="po-tabs">
             {tabs.map(({ icon: Icon, label }) => (
-              <span key={label} className={label === 'Overview' ? 'active' : ''}>
+              <span key={label} className={label === tab ? 'active' : ''}
+                onClick={() => (label === 'Overview' || label === 'User stories') && setTab(label)}>
                 <Icon /> {label}
               </span>
             ))}
           </nav>
+
+          {tab === 'Overview' ? (
+          <>
 
           <section className="po-stats">
             {stats.map(({ icon: Icon, value, label }) => (
@@ -148,6 +187,10 @@ export default function ProjectOverview() {
               </ul>
             </section>
           </div>
+          </>
+          ) : (
+            <UserStories />
+          )}
         </main>
       </div>
     </div>
