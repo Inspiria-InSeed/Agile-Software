@@ -7,13 +7,14 @@ import {
 import './TeacherWorkspace.css'
 import './ProjectOverview.css'
 import AddStoryModal from './AddStoryModal'
+import StoryDetailsModal from './StoryDetailsModal'
 
 // TODO (backend): replace this sample data with API calls
 const tasks = { todo: 4, doing: 3, done: 7 }
 const sprint = { done: 6, total: 10 }
 const stories = [
-  { key: 'AS-01', title: 'Create and manage projects', text: 'As a teacher, I should be able to create a project and write stories about it, assign teams, track the progress of the project.' },
-  { key: 'AS-02', title: 'Assign tasks to team members', text: 'As a team leader, I should be able to assign tasks to students.' },
+    { key: 'AS-01', title: 'Create and manage projects', text: 'As a teacher, I should be able to create a project and write stories about it, assign teams, track the progress of ongoing work, and access all project information in one place so that I can manage my work easily.' },
+  { key: 'AS-02', title: 'Assign teams to a project', text: 'As a teacher, I should be able to assign and manage student teams for a project.' },
   { key: 'AS-03', title: 'View my assigned tasks', text: 'As a student, I should be able to view my assigned tasks.' },
 ]
 
@@ -49,6 +50,7 @@ function UserStories() {
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState(false)
   const [list, setList] = useState(stories)
+    const [selected, setSelected] = useState<(typeof stories)[number] | null>(null)
   const shown = list.filter((st) =>
     `${st.key} ${st.title} ${st.text}`.toLowerCase().includes(query.toLowerCase()),
   )
@@ -75,12 +77,15 @@ function UserStories() {
         <div className="po-line po-th"><span>Key</span><span>User story</span></div>
         {shown.map((st) => (
           <div className="po-line" key={st.key}>
-            <a>{st.key}</a>
+            <a href="#" onClick={(e) => { e.preventDefault(); setSelected(st) }}>{st.key}</a>
             <div><b>{st.title}</b><p>{st.text}</p></div>
           </div>
         ))}
         {shown.length === 0 && <div className="po-line">No stories found.</div>}
       </div>
+      {selected && (
+        <StoryDetailsModal story={selected} onClose={() => setSelected(null)} />
+      )}
       {adding && <AddStoryModal onClose={() => setAdding(false)} onAdd={addStory} />}
     </section>
   )
