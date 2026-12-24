@@ -5,6 +5,7 @@ import SignIn from './pages/auth/SignIn'
 import Register from './pages/auth/Register'
 import VerifyEmail from './pages/auth/VerifyEmail'
 import Workspace from './pages/Workspace'
+import ProjectOverview from './pages/teacher/ProjectOverview'
 
 export default function App() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
 
       <Route path="/workspace" element={<Workspace />} />
       <Route path="/teacher" element={<TeacherWorkspace />} />
+      <Route path="/teacher/project" element={<ProjectOverview />} />
 
 
     </Routes>

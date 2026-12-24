@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Bell, Contact, Home, Layers, Plus, Search, Settings, User, Users, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import './TeacherWorkspace.css'
 
 // TODO (backend): replace this sample data with API calls
@@ -189,7 +190,7 @@ export default function TeacherWorkspace() {
                     <tr key={p.code}>
                       <td>
                         <span className={p.code === 'IW' ? 'tw-code yellow' : 'tw-code'}>{p.code}</span>
-                        <a>{p.name}</a>
+                        {p.code === 'AS' ? <Link to="/teacher/project">{p.name}</Link> : <a>{p.name}</a>}
                       </td>
                       <td>{p.created}</td>
                       <td>{p.team || 'Unassigned'}</td>
