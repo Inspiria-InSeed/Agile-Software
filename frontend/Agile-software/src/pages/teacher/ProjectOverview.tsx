@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import './TeacherWorkspace.css'
 import './ProjectOverview.css'
+import AddStoryModal from './AddStoryModal'
 
 // TODO (backend): replace this sample data with API calls
 const tasks = { todo: 4, doing: 3, done: 7 }
@@ -46,15 +47,25 @@ function useFit() {
 
 function UserStories() {
   const [query, setQuery] = useState('')
-  const shown = stories.filter((st) =>
+  const [adding, setAdding] = useState(false)
+  const [list, setList] = useState(stories)
+  const shown = list.filter((st) =>
     `${st.key} ${st.title} ${st.text}`.toLowerCase().includes(query.toLowerCase()),
   )
+
+  const addStory = (title: string, text: string) => {
+    // TODO (backend): save the story through the API
+    const key = `AS-${String(stories.length + 1).padStart(2, '0')}`
+    stories.push({ key, title, text })
+    setList([...stories])
+    setQuery('')
+  }
 
   return (
     <section>
       <div className="po-head">
         <h2>User stories</h2>
-        <button type="button"><Plus /> Add story</button>
+        <button type="button" onClick={() => setAdding(true)}><Plus /> Add story</button>
       </div>
       <label className="tw-search po-find">
         <Search />
@@ -70,6 +81,7 @@ function UserStories() {
         ))}
         {shown.length === 0 && <div className="po-line">No stories found.</div>}
       </div>
+      {adding && <AddStoryModal onClose={() => setAdding(false)} onAdd={addStory} />}
     </section>
   )
 }
