@@ -1,178 +1,152 @@
-import { useState } from 'react'
-import { Home, Users, Layers, Settings, User, Search, Bell, Plus, IdCard } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Bell, Contact, Home, Layers, Plus, Search, Settings, User, Users } from 'lucide-react'
 import './TeacherWorkspace.css'
 
 // TODO (backend): replace this sample data with API calls
 const projects = [
-  { code: 'AS', name: 'Agile Software', team: 'Team Alpha', status: 'In progress', progress: 50 },
-  { code: 'IW', name: 'iNSEED Website', team: 'Team Beta', status: 'In progress', progress: 33 },
-  { code: 'CA', name: 'Campus App', team: 'Team Gamma', status: 'Planning', progress: 25 },
+  { code: 'AS', name: 'Agile Software', created: '21 Dec 2026', team: 'Team Alpha' },
+  { code: 'IW', name: 'iNSEED Website', created: '18 Dec 2026', team: 'Team Beta' },
+  { code: 'CA', name: 'Campus App', created: '15 Dec 2026', team: '' },
 ]
-const startTeams = [
-  { name: 'Team Alpha', people: ['AR', 'PD', 'SK'], count: 5, leader: '' },
-  { name: 'Team Beta', people: ['RM', 'NJ', 'AK'], count: 4, leader: '' },
-  { name: 'Team Gamma', people: ['DS', 'KT', 'VB'], count: 5, leader: '' },
-  { name: 'Team Delta', people: ['SP', 'MG', 'TR'], count: 3, leader: '' },
+
+const teams = [
+  { name: 'Team Alpha', people: ['AR', 'PD', 'SK'] },
+  { name: 'Team Beta', people: ['RM', 'NJ', 'AK'] },
+  { name: 'Team Gamma', people: ['DS', 'KT', 'VB'] },
+  { name: 'Team Delta', people: ['SP', 'MG', 'TR'] },
 ]
-const students = startTeams.flatMap((t) => t.people)
+
+const registeredStudents = 24
+
+const stats = [
+  { icon: Layers, value: projects.length, label: 'Projects', note: '' },
+  { icon: Users, value: teams.length, label: 'Teams', note: '' },
+  { icon: Contact, value: registeredStudents, label: 'Total members', note: 'Registered students' },
+]
+
+// The design is 1585 x 992, so scale the page to fit the window
+function useFit() {
+  const [size, setSize] = useState([window.innerWidth, window.innerHeight])
+  useEffect(() => {
+    const onResize = () => setSize([window.innerWidth, window.innerHeight])
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const [w, h] = size
+  const zoom = Math.min(w / 1585, h / 992)
+  return { zoom, height: h / zoom }
+}
 
 export default function TeacherWorkspace() {
-  const [teams, setTeams] = useState(startTeams)
+  const fit = useFit()
   const [query, setQuery] = useState('')
-  const [team, setTeam] = useState('')
-  const [status, setStatus] = useState('')
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [members, setMembers] = useState<string[]>([])
-  const [leader, setLeader] = useState('')
+  const [teamFilter, setTeamFilter] = useState('')
 
   const shown = projects.filter(
     (p) =>
       p.name.toLowerCase().includes(query.toLowerCase()) &&
-      (!team || p.team === team) &&
-      (!status || p.status === status),
+      (teamFilter === '' || p.team === teamFilter),
   )
-  const totalMembers = teams.reduce((sum, t) => sum + t.count, 0)
-  const taken = teams.some((t) => t.name.toLowerCase() === name.trim().toLowerCase())
-
-  const toggle = (s: string) => {
-    if (members.includes(s)) {
-      setMembers(members.filter((m) => m !== s))
-      if (leader === s) setLeader('')
-    } else setMembers([...members, s])
-  }
-
-  const close = () => {
-    setOpen(false)
-    setName('')
-    setMembers([])
-    setLeader('')
-  }
-
-  const createTeam = () => {
-    // TODO (backend): send name, members and leader to the API
-    setTeams([...teams, { name: name.trim(), people: members.slice(0, 3), count: members.length, leader }])
-    close()
-  }
+  const occupied = teams.filter((t) => projects.some((p) => p.team === t.name)).length
 
   return (
-    <div className="tw">
+    <div className="tw" style={fit}>
       <aside className="tw-side">
-        <h2>Teacher workspace</h2>
-        <small>WORKSPACE</small>
-        <a className="active"><Home size={20} />Workspace</a>
-        <small>AGILE MANAGEMENT</small>
-        <a><Users size={20} />Teams</a>
-        <a><Layers size={20} />Projects</a>
-        <div className="tw-bottom">
-          <a><Settings size={20} />Settings</a>
-          <a><span className="tw-av"><User size={20} /></span>Teacher</a>
-        </div>
+        <a className="active"><Home /> Workspace</a>
+        <a><Users /> Teams</a>
+        <a><Settings /> Settings</a>
+        <div className="tw-me"><span><User /></span> Teacher</div>
       </aside>
 
       <div className="tw-main">
         <header className="tw-top">
-          <span>Workspace / <b>Overview</b></span>
-          <label className="tw-search"><Search size={18} /><input placeholder="Search projects and teams" /></label>
-          <Bell size={22} />
-          <span className="tw-av">TK</span>
+          <span>Workspace</span>
+          <label className="tw-search tw-global">
+            <Search />
+            <input placeholder="Search projects and teams" />
+          </label>
+          <Bell />
+          <span className="tw-avatar">TK</span>
         </header>
 
-        <main className="tw-body">
-          <div className="tw-head">
+        <main className="tw-content">
+          <div className="tw-heading">
             <div>
               <h1>Teacher workspace</h1>
-              <p>Manage your teams, projects and user stories.</p>
+              <p>View and manage all your projects.</p>
             </div>
-            <div className="tw-actions">
-              <button className="tw-btn solid"><Plus size={18} />Create project</button>
-              <button className="tw-btn" onClick={() => setOpen(true)}><Plus size={18} />Create team</button>
-            </div>
+            <button className="tw-create"><Plus /> Create project</button>
           </div>
 
           <section className="tw-stats">
-            <div><Layers size={38} /><p><b>{projects.length}</b>Projects</p></div>
-            <div><Users size={42} /><p><b>{teams.length}</b>Teams</p></div>
-            <div><IdCard size={42} /><p><b>{totalMembers}</b>Members</p></div>
+            {stats.map(({ icon: Icon, value, label, note }) => (
+              <div key={label}>
+                <Icon className="tw-stat-icon" />
+                <span>
+                  <strong>{value}</strong>
+                  {label}
+                  {note && <small>{note}</small>}
+                </span>
+              </div>
+            ))}
           </section>
 
           <div className="tw-grid">
             <section className="tw-card">
-              <div className="tw-title"><h3>Projects</h3><a>View all</a></div>
+              <h2>All projects</h2>
               <div className="tw-filters">
-                <label className="tw-search"><Search size={18} />
-                  <input placeholder="Search projects..." value={query} onChange={(e) => setQuery(e.target.value)} />
+                <label className="tw-search">
+                  <Search />
+                  <input
+                    placeholder="Search projects..."
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
                 </label>
-                <select value={team} onChange={(e) => setTeam(e.target.value)}>
+                <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}>
                   <option value="">All teams</option>
                   {teams.map((t) => <option key={t.name}>{t.name}</option>)}
                 </select>
-                <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                  <option value="">All statuses</option>
-                  <option>In progress</option>
-                  <option>Planning</option>
-                </select>
               </div>
-              <div className="tw-scroll">
-                <table>
-                  <thead><tr><th>Project</th><th>Team</th><th>Status</th><th>Progress</th><th /></tr></thead>
-                  <tbody>
-                    {shown.map((p) => (
-                      <tr key={p.code}>
-                        <td><span className={p.code === 'IW' ? 'tw-code yellow' : 'tw-code'}>{p.code}</span><u>{p.name}</u></td>
-                        <td>{p.team}</td>
-                        <td><span className={p.status === 'Planning' ? 'tw-pill plan' : 'tw-pill'}>{p.status}</span></td>
-                        <td><span className="tw-bar"><i style={{ width: `${p.progress}%` }} /></span>{p.progress}%</td>
-                        <td>•••</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {shown.length === 0 && <p>No projects match these filters.</p>}
-              <a className="tw-more">View all projects →</a>
+              <table>
+                <thead>
+                  <tr><th>Project name</th><th>Created on</th><th>Assigned team</th></tr>
+                </thead>
+                <tbody>
+                  {shown.map((p) => (
+                    <tr key={p.code}>
+                      <td>
+                        <span className={p.code === 'IW' ? 'tw-code yellow' : 'tw-code'}>{p.code}</span>
+                        <a>{p.name}</a>
+                      </td>
+                      <td>{p.created}</td>
+                      <td>{p.team || 'Unassigned'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </section>
 
             <section className="tw-card">
-              <div className="tw-title"><h3>Teams</h3><button className="tw-btn small">Manage members</button></div>
-              {teams.map((t) => (
-                <div className="tw-team" key={t.name}>
-                  <div className="tw-people">{t.people.map((x) => <span className="tw-av" key={x}>{x}</span>)}</div>
-                  <div><b>{t.name}</b><span>{t.count} members{t.leader && ` · Leader: ${t.leader}`}</span></div>
-                  <em>•••</em>
-                </div>
-              ))}
-              <a className="tw-more">View all teams →</a>
+              <h2>Teams</h2>
+              <p className="tw-count">{teams.length - occupied} free · {occupied} occupied</p>
+              {teams.map((t) => {
+                const project = projects.find((p) => p.team === t.name)
+                return (
+                  <div className="tw-team" key={t.name}>
+                    {t.people.map((n) => <span className="tw-avatar" key={n}>{n}</span>)}
+                    <div>
+                      <b>{t.name}</b>
+                      <span>{project ? project.name : 'No project assigned'}</span>
+                    </div>
+                    <em className={project ? 'busy' : 'free'}>{project ? 'Occupied' : 'Free'}</em>
+                  </div>
+                )
+              })}
             </section>
           </div>
         </main>
       </div>
-
-      {open && (
-        <div className="tw-overlay">
-          <div className="tw-modal" role="dialog" aria-label="Create team">
-            <h3>Create team</h3>
-            <label>Team name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
-            {taken && <span>A team with this name already exists.</span>}
-            <p>Members</p>
-            <div className="tw-checks">
-              {students.map((s) => (
-                <label key={s}><input type="checkbox" checked={members.includes(s)} onChange={() => toggle(s)} />{s}</label>
-              ))}
-            </div>
-            <label>Team leader
-              <select value={leader} onChange={(e) => setLeader(e.target.value)}>
-                <option value="">Choose a selected member</option>
-                {members.map((m) => <option key={m}>{m}</option>)}
-              </select>
-            </label>
-            <div className="tw-actions">
-              <button className="tw-btn" onClick={close}>Cancel</button>
-              <button className="tw-btn solid" disabled={!name.trim() || taken || !leader} onClick={createTeam}>Create team</button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
