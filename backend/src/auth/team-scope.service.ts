@@ -128,6 +128,13 @@ export class TeamScopeService {
     return { owningTeam: { memberships: { some: { userId } } } };
   }
 
+  // Overview contains team-wide progress, so regular members cannot read it.
+  async supervisorProjectReadFilter(userId: string): Promise<Prisma.ProjectWhereInput> {
+    const role = await this.getGlobalRole(userId);
+    if (role === 'TEACHER') return {};
+    return { owningTeam: { leaderId: userId, memberships: { some: { userId } } } };
+  }
+
   /** Apply alongside the project ID and any user-selected filters. */
   async taskReadFilter(userId: string): Promise<Prisma.IssueWhereInput> {
     const role = await this.getGlobalRole(userId);

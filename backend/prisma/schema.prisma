@@ -206,6 +206,7 @@ model Issue {
   description  String?
   assigneeId   String?   @map("assignee_id") @db.Uuid
   parentEpicId String?   @map("parent_epic_id") @db.Uuid
+  parentStoryId String?  @map("parent_story_id") @db.Uuid
   fixVersionId String?   @map("fix_version_id") @db.Uuid
   storyPoints  Int?      @map("story_points")
   dueDate      DateTime? @map("due_date") @db.Date
@@ -220,6 +221,8 @@ model Issue {
   assignee             User?                 @relation(fields: [assigneeId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   parentEpic           Issue?                @relation("IssueHierarchy", fields: [parentEpicId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   childIssues          Issue[]               @relation("IssueHierarchy")
+  parentStory          Issue?                @relation("StoryTasks", fields: [parentStoryId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  storyTasks           Issue[]               @relation("StoryTasks")
   fixVersion           ProjectRelease?       @relation(fields: [fixVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_issues_fix_version")
   outgoingDependencies IssueDependency[]     @relation("DependencySource")
   incomingDependencies IssueDependency[]     @relation("DependencyTarget")
@@ -232,6 +235,7 @@ model Issue {
   @@index([projectId, status], map: "idx_issues_project_status")
   @@index([assigneeId], map: "idx_issues_assignee_id")
   @@index([parentEpicId], map: "idx_issues_parent_epic_id")
+  @@index([parentStoryId], map: "idx_issues_parent_story_id")
   @@index([fixVersionId], map: "idx_issues_fix_version_id")
   @@map("issues")
 }
