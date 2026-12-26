@@ -1,4 +1,5 @@
 // Mock documentation reads and uploads return the same typed result shape as the future backend.
+import { getWorkspaceContext } from './workspaceApi'
 import type { ApiResult, Documentation } from '../types'
 
 let documents: Documentation[] = [
@@ -15,13 +16,17 @@ export async function getDocuments(): Promise<ApiResult<Documentation[]>> {
   }
 }
 
-export async function addDocumentation(title: string, files: string[]): Promise<ApiResult<Documentation>> {
+export async function addDocumentation(title: string, files: string[], projectId: string): Promise<ApiResult<Documentation>> {
   try {
+    const workspaceResult = await getWorkspaceContext(projectId)
+    if (workspaceResult.error || !workspaceResult.data) {
+      return { data: null, error: workspaceResult.error ?? 'Unable to load project metadata.' }
+    }
     const document: Documentation = {
       id: crypto.randomUUID(),
       title: title.trim(),
-      project: 'Agile Software',
-      addedBy: 'Teacher',
+      project: workspaceResult.data.project.title,
+      addedBy: workspaceResult.data.currentUser.name,
       uploadedAt: new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()),
       files: [...files],
     }

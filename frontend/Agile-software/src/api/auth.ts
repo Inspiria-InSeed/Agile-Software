@@ -16,10 +16,13 @@ export interface LoginResponse {
   user: AuthUser
 }
 
-export const DEMO_CREDENTIALS = {
+export const DEMO_USER: AuthUser = {
+  id: 'demo-teacher',
+  name: 'Demo Teacher',
   email: 'demo.teacher@gmail.com',
-  password: 'AgileDemo123!',
-} as const
+  globalRole: 'TEACHER',
+  status: 'ACTIVE',
+}
 
 // Keep the access token in memory, not localStorage.
 let currentSession: LoginResponse | null = null
@@ -32,28 +35,6 @@ export function getSession() {
 
 export async function login(email: string, password: string) {
   const normalizedEmail = email.trim().toLowerCase()
-  // A local mock session is available only in development; other credentials use the backend.
-  if (
-    import.meta.env.DEV &&
-    normalizedEmail === DEMO_CREDENTIALS.email &&
-    password === DEMO_CREDENTIALS.password
-  ) {
-    const result: LoginResponse = {
-      accessToken: 'local-development-demo-token',
-      tokenType: 'Bearer',
-      expiresIn: 3600,
-      user: {
-        id: 'demo-teacher',
-        name: 'Demo Teacher',
-        email: DEMO_CREDENTIALS.email,
-        globalRole: 'TEACHER',
-        status: 'ACTIVE',
-      },
-    }
-    currentSession = result
-    return result
-  }
-
   const result = await apiRequest<LoginResponse>('/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email: normalizedEmail, password }),
@@ -61,6 +42,21 @@ export async function login(email: string, password: string) {
 
   currentSession = result
 
+  return result
+}
+
+export async function loginDemo(): Promise<LoginResponse> {
+  if (!import.meta.env.DEV) {
+    throw new Error('Demo sign-in is only available in development.')
+  }
+
+  const result: LoginResponse = {
+    accessToken: 'local-development-demo-token',
+    tokenType: 'Bearer',
+    expiresIn: 3600,
+    user: { ...DEMO_USER },
+  }
+  currentSession = result
   return result
 }
 

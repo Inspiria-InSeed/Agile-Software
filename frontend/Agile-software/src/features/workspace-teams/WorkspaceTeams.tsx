@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, Users } from 'lucide-react'
-import { assignProjectTeam, createTeam, getProjectTeamAssignment, getStudents, getTeams, saveTeam } from '../../api/teamsApi'
+import { assignProjectTeam, createTeam, getProjectTeamAssignment, getStudents, getTeams, saveTeam, TEAM_STATUS_LABELS } from '../../api/teamsApi'
 import ActionMenu from '../../components/common/ActionMenu'
 import Modal from '../../components/common/Modal'
 import SearchInput from '../../components/common/SearchInput'
@@ -12,12 +12,12 @@ interface ModalProps {
 }
 
 // Assigns an available team or creates a new project team from selected students.
-function AssignTeamModal({ onClose, onAssign }: ModalProps & { onAssign: (team: Team) => Promise<boolean> }) {
+function AssignTeamModal({ onClose, projectTitle, projectCode, onAssign }: ModalProps & { projectTitle: string; projectCode: string; onAssign: (team: Team) => Promise<boolean> }) {
   const [tab, setTab] = useState<'assign' | 'create'>('assign')
   const [teams, setTeams] = useState<Team[]>([])
   const [students, setStudents] = useState<TeamMember[]>([])
   const [selectedTeamId, setSelectedTeamId] = useState('')
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set(['student-1', 'student-2', 'student-3']))
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [studentQuery, setStudentQuery] = useState('')
   const [name, setName] = useState('')
   const [error, setError] = useState('')
@@ -36,7 +36,7 @@ function AssignTeamModal({ onClose, onAssign }: ModalProps & { onAssign: (team: 
     return () => { active = false }
   }, [])
 
-  const availableTeams = teams.filter((team) => team.status === 'Free')
+  const availableTeams = teams.filter((team) => team.status === TEAM_STATUS_LABELS.free)
   const visibleStudents = students.filter((student) =>
     `${student.name} ${student.email}`.toLowerCase().includes(studentQuery.trim().toLowerCase()))
   const toggleStudent = (id: string) => setSelectedIds((current) => {
@@ -75,7 +75,7 @@ function AssignTeamModal({ onClose, onAssign }: ModalProps & { onAssign: (team: 
   }
 
   return (
-    <Modal title="Assign team" subtitle="Agile Software (AS)" onClose={onClose} labelledBy="workspace-assign-team-title">
+    <Modal title="Assign team" subtitle={`${projectTitle} (${projectCode})`} onClose={onClose} labelledBy="workspace-assign-team-title">
       <div className="tabs modal-tabs" role="tablist" aria-label="Team assignment options">
         <button type="button" role="tab" aria-selected={tab === 'assign'} className={tab === 'assign' ? 'selected' : ''} onClick={() => setTab('assign')}>Assign team</button>
         <button type="button" role="tab" aria-selected={tab === 'create'} className={tab === 'create' ? 'selected' : ''} onClick={() => setTab('create')}>Create team</button>
@@ -90,7 +90,7 @@ function AssignTeamModal({ onClose, onAssign }: ModalProps & { onAssign: (team: 
                 <input type="radio" name="workspace-available-team" checked={selectedTeamId === team.id} onChange={() => setSelectedTeamId(team.id)} />
                 <span className="choice-team-copy"><strong>{team.name}</strong><small>No project assigned</small></span>
                 <span className="choice-avatars">{team.members.slice(0, 3).map((member) => <span className="avatar avatar-small" key={member.id}>{member.avatar}</span>)}</span>
-                <span className="status-pill status-free">Free</span>
+                <span className="status-pill status-free">{TEAM_STATUS_LABELS.free}</span>
               </label>
             ))}
             {!availableTeams.length && <p className="empty-state">There are no free teams available.</p>}
@@ -120,7 +120,7 @@ function AssignTeamModal({ onClose, onAssign }: ModalProps & { onAssign: (team: 
             {!visibleStudents.length && <p className="empty-state">No students match your search.</p>}
           </div>
           <footer className="modal-footer modal-footer-with-note">
-            <span className="muted">24 registered students</span>
+            <span className="muted">{students.length} registered {students.length === 1 ? 'student' : 'students'}</span>
             <span className="footer-actions">
               <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
               <button type="button" className="button button-primary" disabled={!name.trim() || busy} onClick={() => void handleCreate()}>Create &amp; assign</button>
@@ -209,7 +209,7 @@ function TeamMemberTable({ team, onMemberAction }: { team: Team; onMemberAction:
             <tr key={member.id}>
               <td><span className="account-name"><span className="avatar avatar-small">{member.avatar}</span><span><strong>{member.name}</strong><small className="member-email">{member.email}</small></span></span></td>
               <td><span className={`role-badge${member.isLeader ? ' role-leader' : ''}`}>{member.isLeader ? 'Team leader' : 'Member'}</span></td>
-              <td className="numeric-date">{member.joinedAt ?? '21 Dec 2026'}</td>
+              <td className="numeric-date">{member.joinedAt ?? '—'}</td>
               <td><SectionErrorBoundary section={`Actions for ${member.name}`}><ActionMenu label={`workspace-member-actions-${member.id}`} actions={[
                 { label: 'Appoint as team leader', onSelect: () => onMemberAction(member, 'leader') },
                 { label: 'Remove from team', danger: true, icon: <Trash2 size={15} />, onSelect: () => onMemberAction(member, 'remove') },
@@ -225,11 +225,13 @@ function TeamMemberTable({ team, onMemberAction }: { team: Team; onMemberAction:
 // Shows the assigned project team, member search, and membership controls.
 function AssignedTeamView({
   team,
+  projectTitle,
   onAssign,
   onUnassign,
   onUpdate,
 }: {
   team: Team | null
+  projectTitle: string
   onAssign: () => void
   onUnassign: () => void
   onUpdate: (team: Team) => void
@@ -261,8 +263,8 @@ function AssignedTeamView({
             <header className="assigned-team-heading">
               <div className="assigned-team-title">
                 <span className="team-icon-badge"><Users size={20} /></span>
-                <div><h2>{team.name}</h2><p>{team.members.length} members <span>·</span> Assigned project: <strong>Agile Software</strong></p></div>
-                <span className="status-pill status-occupied">Occupied</span>
+                <div><h2>{team.name}</h2><p>{team.members.length} members <span>·</span> Assigned project: <strong>{projectTitle}</strong></p></div>
+                <span className={`status-pill status-${team.status.toLowerCase()}`}>{team.status}</span>
               </div>
               <button className="button button-secondary" type="button" onClick={onAssign}>Change team</button>
             </header>
@@ -279,7 +281,7 @@ function AssignedTeamView({
         ) : (
           <div className="unassigned-state">
             <span className="team-icon-badge"><Users size={20} /></span>
-            <div><h2>No team has been assigned to this project yet.</h2><p>Select an available team or create one for Agile Software.</p></div>
+            <div><h2>No team has been assigned to this project yet.</h2><p>Select an available team or create one for {projectTitle}.</p></div>
             <button className="button button-primary" type="button" onClick={onAssign}><Plus size={16} />Assign team</button>
           </div>
         )}
@@ -290,7 +292,7 @@ function AssignedTeamView({
 }
 
 // Loads assignment data and coordinates assign, unassign, leader, and member updates.
-export default function WorkspaceTeams({ onAssignmentChange }: { onAssignmentChange?: (team: Team | null) => void }) {
+export default function WorkspaceTeams({ projectTitle, projectCode, onAssignmentChange }: { projectTitle: string; projectCode: string; onAssignmentChange?: (team: Team | null) => void }) {
   const [teams, setTeams] = useState<Team[]>([])
   const [assignedId, setAssignedId] = useState('')
   const [assigning, setAssigning] = useState(false)
@@ -339,8 +341,8 @@ export default function WorkspaceTeams({ onAssignmentChange }: { onAssignmentCha
   return (
     <SectionErrorBoundary section="Workspace teams">
       {error && <p className="inline-error" role="alert">{error}</p>}
-      <AssignedTeamView team={assignedTeam} onAssign={() => setAssigning(true)} onUnassign={() => void unassignTeam()} onUpdate={updateTeam} />
-      {assigning && <SectionErrorBoundary section="Assign team dialog"><AssignTeamModal onClose={() => setAssigning(false)} onAssign={commitAssignment} /></SectionErrorBoundary>}
+      <AssignedTeamView team={assignedTeam} projectTitle={projectTitle} onAssign={() => setAssigning(true)} onUnassign={() => void unassignTeam()} onUpdate={updateTeam} />
+      {assigning && <SectionErrorBoundary section="Assign team dialog"><AssignTeamModal onClose={() => setAssigning(false)} projectTitle={projectTitle} projectCode={projectCode} onAssign={commitAssignment} /></SectionErrorBoundary>}
     </SectionErrorBoundary>
   )
 }

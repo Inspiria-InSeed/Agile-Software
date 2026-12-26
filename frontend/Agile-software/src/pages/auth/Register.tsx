@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 
 import { apiRequest } from '../../api/client'
+import { INSTITUTIONAL_EMAIL_DOMAIN } from '../../config/appConfig'
 import './design.css'
 
 export default function Register() {
@@ -39,7 +40,7 @@ export default function Register() {
       return
     }
 
-    if (!normalizedEmail.endsWith('@inspiria.edu.in')) {
+    if (!normalizedEmail.endsWith(`@${INSTITUTIONAL_EMAIL_DOMAIN}`)) {
       setError('Use your Inspiria institutional email.')
       return
     }
@@ -132,7 +133,7 @@ export default function Register() {
                 id="email"
                 autoComplete="email"
                 type="email"
-                placeholder="yourname@inspiria.edu.in"
+                placeholder={`yourname@${INSTITUTIONAL_EMAIL_DOMAIN}`}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -141,7 +142,7 @@ export default function Register() {
             <div className="fx-auth-hint">
               <Info size={14} aria-hidden="true" />
               Use your Inspiria institutional email
-              (@inspiria.edu.in)
+              (@{INSTITUTIONAL_EMAIL_DOMAIN})
             </div>
           </div>
 

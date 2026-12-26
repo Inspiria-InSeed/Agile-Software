@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Plus, Upload, X } from 'lucide-react'
 import { addDocumentation, getDocuments } from '../../api/docsApi'
+import { getWorkspaceContext } from '../../api/workspaceApi'
 import Modal from '../../components/common/Modal'
 import SearchInput from '../../components/common/SearchInput'
 import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
-import type { Documentation as DocumentationRecord } from '../../types'
+import type { Documentation as DocumentationRecord, ProjectMetadata } from '../../types'
 
 // Shows searchable document rows and opens the selected document's details.
 function DocsTable({ documents, onOpen }: { documents: DocumentationRecord[]; onOpen: (document: DocumentationRecord) => void }) {
@@ -26,10 +27,10 @@ function DocsTable({ documents, onOpen }: { documents: DocumentationRecord[]; on
 }
 
 // Displays stored document metadata until backend preview and download support is connected.
-function DocumentPreviewModal({ document, onClose }: { document: DocumentationRecord; onClose: () => void }) {
+function DocumentPreviewModal({ document, project, onClose }: { document: DocumentationRecord; project: ProjectMetadata; onClose: () => void }) {
   return (
     <SectionErrorBoundary section="Document preview dialog">
-      <Modal title={document.title} subtitle="Agile Software (AS)" onClose={onClose} labelledBy="docs-preview-document-title">
+      <Modal title={document.title} subtitle={`${project.title} (${project.code})`} onClose={onClose} labelledBy="docs-preview-document-title">
         <div className="modal-body">
           <div className="document-preview-icon"><FileText size={24} /></div>
           <div className="document-preview-details"><span><strong>Added by</strong>{document.addedBy}</span><span><strong>Date added</strong>{document.uploadedAt}</span><span><strong>File</strong>{document.files.join(', ')}</span></div>
@@ -47,7 +48,7 @@ function fileSize(size: number) {
 }
 
 // Queues local file selections, then adds the submitted files to the mock documentation list.
-function AddDocumentationModal({ onClose, onAdd }: { onClose: () => void; onAdd: (documents: DocumentationRecord[]) => void }) {
+function AddDocumentationModal({ project, onClose, onAdd }: { project: ProjectMetadata; onClose: () => void; onAdd: (documents: DocumentationRecord[]) => void }) {
   const [files, setFiles] = useState<File[]>([])
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -67,7 +68,7 @@ function AddDocumentationModal({ onClose, onAdd }: { onClose: () => void; onAdd:
     setBusy(true)
     setError('')
     try {
-      const results = await Promise.all(files.map((file) => addDocumentation(file.name, [file.name])))
+      const results = await Promise.all(files.map((file) => addDocumentation(file.name, [file.name], project.id)))
       const failed = results.find((result) => result.error || !result.data)
       const uploaded = results.flatMap((result) => result.data ? [result.data] : [])
       if (uploaded.length) onAdd(uploaded)
@@ -80,7 +81,7 @@ function AddDocumentationModal({ onClose, onAdd }: { onClose: () => void; onAdd:
 
   return (
     <SectionErrorBoundary section="Add documentation dialog">
-      <Modal title="Add documentation" subtitle="Agile Software (AS)" onClose={onClose} labelledBy="docs-add-document-title">
+      <Modal title="Add documentation" subtitle={`${project.title} (${project.code})`} onClose={onClose} labelledBy="docs-add-document-title">
         <div className="modal-body">
           <div className={`upload-dropzone${dragging ? ' dragging' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); queueFiles(event.dataTransfer.files) }}>
             <span className="upload-icon"><Upload size={19} /></span>
@@ -107,13 +108,19 @@ export default function Documentation() {
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState(false)
   const [previewing, setPreviewing] = useState<DocumentationRecord | null>(null)
+  const [project, setProject] = useState<ProjectMetadata | null>(null)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    void getDocuments().then((result) => {
+    void Promise.all([getDocuments(), getWorkspaceContext()]).then(([result, workspaceResult]) => {
       if (!active) return
-      if (result.error) setError(result.error)
-      else setDocuments(result.data ?? [])
+      setLoading(false)
+      if (result.error || workspaceResult.error) setError(result.error ?? workspaceResult.error ?? 'Unable to load documentation.')
+      else {
+        setDocuments(result.data ?? [])
+        setProject(workspaceResult.data?.project ?? null)
+      }
     })
     return () => { active = false }
   }, [])
@@ -125,10 +132,10 @@ export default function Documentation() {
       {error && <p className="inline-error" role="alert">{error}</p>}
       <section className="panel-card">
         <div className="table-toolbar"><SearchInput id="docs-search" value={query} onChange={setQuery} placeholder="Search documents..." /><span className="muted">{filtered.length} documents</span></div>
-        <DocsTable documents={filtered} onOpen={setPreviewing} />
+        {loading ? <p className="empty-state" role="status">Loading documents...</p> : <DocsTable documents={filtered} onOpen={setPreviewing} />}
       </section>
-      {adding && <AddDocumentationModal onClose={() => setAdding(false)} onAdd={(added) => setDocuments((current) => [...added, ...current])} />}
-      {previewing && <DocumentPreviewModal document={previewing} onClose={() => setPreviewing(null)} />}
+      {adding && project && <AddDocumentationModal project={project} onClose={() => setAdding(false)} onAdd={(added) => setDocuments((current) => [...added, ...current])} />}
+      {previewing && project && <DocumentPreviewModal document={previewing} project={project} onClose={() => setPreviewing(null)} />}
     </div>
   )
 }

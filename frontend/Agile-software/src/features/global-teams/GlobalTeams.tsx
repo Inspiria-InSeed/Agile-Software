@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, Users, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { createTeam, getStudents, getTeams, saveTeam } from '../../api/teamsApi'
+import { createTeam, getStudents, getTeams, saveTeam, TEAM_STATUS_LABELS } from '../../api/teamsApi'
+import { getWorkspaceContext } from '../../api/workspaceApi'
 import ActionMenu from '../../components/common/ActionMenu'
 import Modal from '../../components/common/Modal'
 import SearchInput from '../../components/common/SearchInput'
 import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
-import type { Team, TeamMember } from '../../types'
+import type { ProjectMetadata, Team, TeamMember } from '../../types'
 
 // Slide-over view for one team, including leader actions and an isolated add-member modal.
-function GlobalTeamDetailsPanel({ team, onClose, onUpdate }: { team: Team; onClose: () => void; onUpdate: (team: Team) => void }) {
+function GlobalTeamDetailsPanel({ team, project, onClose, onUpdate }: { team: Team; project: ProjectMetadata; onClose: () => void; onUpdate: (team: Team) => void }) {
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
 
@@ -17,7 +18,7 @@ function GlobalTeamDetailsPanel({ team, onClose, onUpdate }: { team: Team; onClo
     const members = action === 'remove'
       ? team.members.filter((item) => item.id !== member.id)
       : team.members.map((item) => ({ ...item, isLeader: item.id === member.id }))
-    const result = await saveTeam({ ...team, members, status: members.length ? team.status : 'Free' })
+    const result = await saveTeam({ ...team, members, status: members.length ? team.status : TEAM_STATUS_LABELS.free })
     if (result.error || !result.data) setError(result.error ?? 'Unable to update team members.')
     else onUpdate(result.data)
   }
@@ -34,9 +35,9 @@ function GlobalTeamDetailsPanel({ team, onClose, onUpdate }: { team: Team; onClo
             <div className="drawer-summary">
               <span className="team-icon-badge"><Users size={20} /></span>
               <span><strong>{team.status}</strong><small>{team.members.length} members</small></span>
-              <span className={`status-pill ${team.status === 'Free' ? 'status-free' : 'status-occupied'}`}>{team.status}</span>
+              <span className={`status-pill ${team.status === TEAM_STATUS_LABELS.free ? 'status-free' : 'status-occupied'}`}>{team.status}</span>
             </div>
-            <p className="assigned-project-link">{team.status === 'Occupied' ? <>Assigned project: <Link to="/workspace">Agile Software</Link></> : 'No project assigned'}</p>
+            <p className="assigned-project-link">{team.status === TEAM_STATUS_LABELS.occupied ? <>Assigned project: <Link to="/workspace">{project.title}</Link></> : 'No project assigned'}</p>
             {error && <p className="inline-error" role="alert">{error}</p>}
             <SectionErrorBoundary section="Team detail member list">
               <div className="panel-heading drawer-section-heading"><h3>Team members</h3><span>{team.members.length}</span></div>
@@ -96,7 +97,7 @@ function GlobalAddMembersModal({ team, onClose, onSave }: { team: Team; onClose:
   })
   async function submit() {
     const members = Array.from(new Map([...team.members, ...available.filter((student) => selectedIds.has(student.id))].map((member) => [member.id, member])).values())
-    const result = await saveTeam({ ...team, members, status: members.length ? team.status : 'Free' })
+    const result = await saveTeam({ ...team, members, status: members.length ? team.status : TEAM_STATUS_LABELS.free })
     if (result.error || !result.data) setError(result.error ?? 'Unable to update team members.')
     else onSave(result.data)
   }
@@ -130,12 +131,12 @@ function GlobalTeamsTable({ teams, onOpen, onUpdate, onError }: { teams: Team[];
               <td><button className="table-link team-name-link" type="button" onClick={() => onOpen(team)}><span className="team-icon-badge team-icon-small"><Users size={15} /></span>{team.name}</button></td>
               <td><div className="team-member-count"><div className="table-avatars">{team.members.slice(0, 3).map((member) => <span className="avatar avatar-small" title={member.name} key={member.id}>{member.avatar}</span>)}</div><span className="numeric-date">{team.members.length}</span></div></td>
               <td>{leader ? <span className="leader-inline"><span className="avatar avatar-tiny">{leader.avatar}</span>{leader.name}<span className="leader-badge">Leader</span></span> : <span className="muted">Not appointed</span>}</td>
-              <td><span className={`status-pill ${team.status === 'Free' ? 'status-free' : 'status-occupied'}`}>{team.status}</span></td>
+              <td><span className={`status-pill ${team.status === TEAM_STATUS_LABELS.free ? 'status-free' : 'status-occupied'}`}>{team.status}</span></td>
               <td><SectionErrorBoundary section={`Actions for ${team.name}`}><ActionMenu label={`global-team-actions-${team.id}`} actions={[
                 { label: 'View team details', onSelect: () => onOpen(team) },
                 { label: 'Add members', onSelect: () => onOpen(team) },
-                { label: team.status === 'Free' ? 'Mark occupied' : 'Mark free', onSelect: () => {
-                  const updated = { ...team, status: team.status === 'Free' ? 'Occupied' as const : 'Free' as const }
+                { label: team.status === TEAM_STATUS_LABELS.free ? 'Mark occupied' : 'Mark free', onSelect: () => {
+                  const updated = { ...team, status: team.status === TEAM_STATUS_LABELS.free ? TEAM_STATUS_LABELS.occupied : TEAM_STATUS_LABELS.free }
                   void saveTeam(updated).then((result) => {
                     if (result.error || !result.data) onError(result.error ?? 'Unable to update team status.')
                     else onUpdate(result.data)
@@ -154,24 +155,29 @@ function GlobalTeamsTable({ teams, onOpen, onUpdate, onError }: { teams: Team[];
 // Owns global team loading, filtering, and selection state for the teams route.
 export default function GlobalTeams() {
   const [teams, setTeams] = useState<Team[]>([])
+  const [project, setProject] = useState<ProjectMetadata | null>(null)
   const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('All teams')
+  const [status, setStatus] = useState('all')
   const [selectedTeam, setSelectedTeam] = useState<Team | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    void getTeams().then((result) => {
+    void Promise.all([getTeams(), getWorkspaceContext()]).then(([teamResult, workspaceResult]) => {
       if (!active) return
-      if (result.error) setError(result.error)
-      else setTeams(result.data ?? [])
+      if (teamResult.error || workspaceResult.error) setError(teamResult.error ?? workspaceResult.error ?? 'Unable to load teams.')
+      else {
+        setTeams(teamResult.data ?? [])
+        setProject(workspaceResult.data?.project ?? null)
+      }
     })
     return () => { active = false }
   }, [])
   const filtered = useMemo(() => teams.filter((team) =>
     `${team.name} ${team.members.map((member) => member.name).join(' ')}`.toLowerCase().includes(query.toLowerCase()) &&
-    (status === 'All teams' || team.status === status)), [teams, query, status])
-  const freeCount = teams.filter((team) => team.status === 'Free').length
-  const occupiedCount = teams.filter((team) => team.status === 'Occupied').length
+    (status === 'all' || team.status === status)), [teams, query, status])
+  const teamStatuses = Array.from(new Set(teams.map((team) => team.status)))
+  const freeCount = teams.filter((team) => team.status === TEAM_STATUS_LABELS.free).length
+  const occupiedCount = teams.filter((team) => team.status === TEAM_STATUS_LABELS.occupied).length
   const updateTeam = (team: Team) => {
     setTeams((current) => current.map((item) => item.id === team.id ? team : item))
     setSelectedTeam(team)
@@ -180,24 +186,24 @@ export default function GlobalTeams() {
     <div className="feature-page">
       <div className="page-heading">
         <div className="feature-title-lockup"><span className="team-icon-badge"><Users size={20} /></span><div><h1>Teams</h1><p className="page-description">{teams.length} teams · {freeCount} free · {occupiedCount} occupied</p></div></div>
-        <button type="button" className="button button-primary" onClick={() => setSelectedTeam({ id: '', name: 'New team', status: 'Free', members: [] })}><Plus size={17} />Create team</button>
+        <button type="button" className="button button-primary" onClick={() => setSelectedTeam({ id: '', name: '', status: TEAM_STATUS_LABELS.free, members: [] })}><Plus size={17} />Create team</button>
       </div>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <section className="panel-card">
         <div className="table-toolbar">
           <SearchInput id="global-teams-search" value={query} onChange={setQuery} placeholder="Search teams..." />
-          <label className="filter-control"><select aria-label="Filter teams by availability" value={status} onChange={(event) => setStatus(event.target.value)}><option>All teams</option><option>Free</option><option>Occupied</option></select></label>
+          <label className="filter-control"><select aria-label="Filter teams by availability" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All teams</option>{teamStatuses.map((teamStatus) => <option key={teamStatus} value={teamStatus}>{teamStatus}</option>)}</select></label>
         </div>
         <GlobalTeamsTable teams={filtered} onOpen={setSelectedTeam} onUpdate={updateTeam} onError={setError} />
       </section>
-      {selectedTeam && selectedTeam.id && <GlobalTeamDetailsPanel key={selectedTeam.id} team={selectedTeam} onClose={() => setSelectedTeam(null)} onUpdate={updateTeam} />}
-      {selectedTeam && !selectedTeam.id && <CreateTeamPrompt onClose={() => setSelectedTeam(null)} onCreate={(team) => { setTeams((current) => [...current, team]); setSelectedTeam(team) }} />}
+      {selectedTeam && selectedTeam.id && project && <GlobalTeamDetailsPanel key={selectedTeam.id} team={selectedTeam} project={project} onClose={() => setSelectedTeam(null)} onUpdate={updateTeam} />}
+      {selectedTeam && !selectedTeam.id && project && <CreateTeamPrompt onClose={() => setSelectedTeam(null)} onCreate={(team) => { setTeams((current) => [...current, team]); setSelectedTeam(team) }} project={project} />}
     </div>
   )
 }
 
 // Creates a new free team and reports failures inline instead of breaking the page.
-function CreateTeamPrompt({ onClose, onCreate }: { onClose: () => void; onCreate: (team: Team) => void }) {
+function CreateTeamPrompt({ onClose, onCreate, project }: { onClose: () => void; onCreate: (team: Team) => void; project: ProjectMetadata }) {
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   async function submit() {
@@ -205,5 +211,5 @@ function CreateTeamPrompt({ onClose, onCreate }: { onClose: () => void; onCreate
     if (result.error || !result.data) setError(result.error ?? 'Unable to create team.')
     else onCreate(result.data)
   }
-  return <SectionErrorBoundary section="Create team dialog"><Modal title="Create team" subtitle="Agile Software (AS)" onClose={onClose} labelledBy="global-create-team-title"><div className="modal-body"><label className="field-label" htmlFor="global-create-team-name">Team name</label><input id="global-create-team-name" className="text-input" value={name} onChange={(event) => setName(event.target.value)} placeholder="Enter a team name" />{error && <p className="inline-error" role="alert">{error}</p>}<footer className="modal-footer"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="button" className="button button-primary" disabled={!name.trim()} onClick={() => void submit()}>Create team</button></footer></div></Modal></SectionErrorBoundary>
+  return <SectionErrorBoundary section="Create team dialog"><Modal title="Create team" subtitle={`${project.title} (${project.code})`} onClose={onClose} labelledBy="global-create-team-title"><div className="modal-body"><label className="field-label" htmlFor="global-create-team-name">Team name</label><input id="global-create-team-name" className="text-input" value={name} onChange={(event) => setName(event.target.value)} placeholder="Enter a team name" />{error && <p className="inline-error" role="alert">{error}</p>}<footer className="modal-footer"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="button" className="button button-primary" disabled={!name.trim()} onClick={() => void submit()}>Create team</button></footer></div></Modal></SectionErrorBoundary>
 }
