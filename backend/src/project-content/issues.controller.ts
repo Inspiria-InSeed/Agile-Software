@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -14,8 +15,10 @@ import type { VerifiedAccessIdentity } from '../auth/access-token-verification.s
 import { RequirePermission } from '../auth/require-permission.decorator';
 import {
   CreateStoryDto,
+  CreateTaskDto,
   ListTasksDto,
   SearchContentDto,
+  UpdateTaskStatusDto,
 } from './dto/project-content.dto';
 import { IssuesService } from './issues.service';
 
@@ -82,5 +85,31 @@ export class IssuesController {
     @Param('taskId', new ParseUUIDPipe()) taskId: string,
   ) {
     return this.issues.getTask(req.user.userId, projectId, taskId);
+  }
+  
+  @Post('stories/:storyId/tasks')
+  @RequirePermission('task:create', { param: 'storyId' })
+  @ApiOperation({ summary: 'Create a task under a user story (Team Leader)' })
+  createTask(
+    @Req() req: AuthenticatedRequest,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Param('storyId', new ParseUUIDPipe()) storyId: string,
+    @Body() dto: CreateTaskDto,
+  ) {
+    return this.issues.createTask(req.user.userId, projectId, storyId, dto);
+  }
+
+  @Patch('tasks/:taskId/status')
+  @RequirePermission('task:update-progress', { param: 'taskId' })
+  @ApiOperation({
+    summary: 'Change a task status (Team Leader, or a student on their own task)',
+  })
+  updateTaskStatus(
+    @Req() req: AuthenticatedRequest,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Param('taskId', new ParseUUIDPipe()) taskId: string,
+    @Body() dto: UpdateTaskStatusDto,
+  ) {
+    return this.issues.updateTaskStatus(req.user.userId, projectId, taskId, dto);
   }
 }

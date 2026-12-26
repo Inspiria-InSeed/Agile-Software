@@ -8,8 +8,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TeamScopeService } from '../auth/team-scope.service';
 import type {
   CreateStoryDto,
+  CreateTaskDto,
   ListTasksDto,
   SearchContentDto,
+  UpdateTaskStatusDto,
 } from './dto/project-content.dto';
 import { allocateIssueNumber, issueKey } from './issue-number';
 import { contentPagination } from './content-pagination';
@@ -151,6 +153,95 @@ export class IssuesService {
     );
   }
 
+    async createTask(
+    actorId: string,
+    projectId: string,
+    storyId: string,
+    dto: CreateTaskDto,
+  ) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const [project] = await tx.$queryRaw<
+          { key: string; archivedAt: Date | null }[]
+        >`
+        SELECT key, archived_at AS "archivedAt" FROM projects
+        WHERE id = ${projectId}::uuid FOR UPDATE
+      `;
+        if (!project) throw new NotFoundException('Project not found');
+        if (project.archivedAt)
+          throw new ConflictException('Archived projects cannot receive tasks');
+
+        // The story must be an active story of this same project.
+        const story = await tx.issue.findFirst({
+          where: { id: storyId, projectId, type: 'STORY', archivedAt: null },
+          select: { id: true },
+        });
+        if (!story) throw new NotFoundException('Story not found');
+
+        const issueNumber = await allocateIssueNumber(tx, projectId);
+        const task = await tx.issue.create({
+          data: {
+            projectId,
+            issueNumber,
+            type: 'TASK',
+            title: dto.title,
+            description: dto.description || null,
+            priority: dto.priority ?? 'MEDIUM',
+            storyPoints: dto.storyPoints ?? null,
+            parentStoryId: storyId,
+          },
+          select: taskSelect,
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: 'TASK_CREATED',
+            targetType: 'TASK',
+            targetId: task.id,
+            metadata: { projectId, storyId, issueNumber },
+          },
+        });
+        return taskView(task, project.key);
+      },
+      { isolationLevel: 'ReadCommitted', maxWait: 10000, timeout: 10000 },
+    );
+  }
+
+  async updateTaskStatus(
+    actorId: string,
+    projectId: string,
+    taskId: string,
+    dto: UpdateTaskStatusDto,
+  ) {
+    await this.prisma.$transaction(
+      async (tx) => {
+        const task = await tx.issue.findFirst({
+          where: { id: taskId, projectId, type: 'TASK', archivedAt: null },
+          select: { status: true },
+        });
+        if (!task) throw new NotFoundException('Task not found');
+        if (task.status === dto.status) return;
+
+        await tx.issue.update({
+          where: { id: taskId },
+          data: { status: dto.status },
+          select: { id: true },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: 'TASK_STATUS_CHANGED',
+            targetType: 'TASK',
+            targetId: taskId,
+            metadata: { projectId, from: task.status, to: dto.status },
+          },
+        });
+      },
+      { isolationLevel: 'ReadCommitted', maxWait: 10000, timeout: 10000 },
+    );
+    return this.getTask(actorId, projectId, taskId);
+  }
+  
   private async getProjectKey(userId: string, projectId: string) {
     const visibility = await this.scope.projectReadFilter(userId);
     const project = await this.prisma.project.findFirst({

@@ -1,11 +1,14 @@
 import { Transform } from 'class-transformer';
 import {
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaginationDto } from '../../common/dto/pagination.dto';
@@ -21,6 +24,42 @@ export const TASK_STATUSES = [
   'CHANGES_REQUESTED',
   'DONE',
 ] as const;
+
+export const TASK_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'] as const;
+
+export class CreateTaskDto {
+  @ApiProperty({ example: 'Build the login form', maxLength: 200 })
+  @Transform(({ value }: { value: unknown }) => trim(value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  title!: string;
+
+  @ApiPropertyOptional({ example: 'Email and password fields with validation', maxLength: 10000 })
+  @Transform(({ value }: { value: unknown }) => trim(value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
+  description?: string;
+
+  @ApiPropertyOptional({ enum: TASK_PRIORITIES, default: 'MEDIUM' })
+  @IsOptional()
+  @IsIn(TASK_PRIORITIES)
+  priority?: (typeof TASK_PRIORITIES)[number];
+
+  @ApiPropertyOptional({ example: 3, minimum: 0, maximum: 100 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  storyPoints?: number;
+}
+
+export class UpdateTaskStatusDto {
+  @ApiProperty({ enum: TASK_STATUSES, example: 'DONE' })
+  @IsIn(TASK_STATUSES)
+  status!: (typeof TASK_STATUSES)[number];
+}
 
 export class CreateStoryDto {
   @ApiProperty({ example: 'Create and manage projects', maxLength: 200 })
