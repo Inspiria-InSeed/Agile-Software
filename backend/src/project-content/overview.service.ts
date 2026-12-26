@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TeamScopeService } from '../auth/team-scope.service';
 
-function taskProgress(groups: { status: string; _count: { _all: number } }[]) {
+export function taskProgress(groups: { status: string; _count: { _all: number } }[]) {
   const count = (status: string) =>
     groups.find((group) => group.status === status)?._count._all ?? 0;
   const todo = count('TODO');
