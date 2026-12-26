@@ -1,60 +1,27 @@
-import { useState } from 'react'
-import { X } from 'lucide-react'
-import './AddStoryModal.css'
+import { useState, type FormEvent } from 'react'
+import Modal from '../../components/common/Modal'
+import { api, type Story } from '../../api/workspace'
+import { errorMessage } from '../../components/common/useResource'
 
-type Props = {
-  onClose: () => void
-  onAdd: (title: string, story: string) => void
-}
-
-export default function AddStoryModal({ onClose, onAdd }: Props) {
+export default function AddStoryModal({ projectId, subtitle, onClose, onAdd }: { projectId: string; subtitle: string; onClose: () => void; onAdd: (story: Story) => void }) {
   const [title, setTitle] = useState('')
-  const [story, setStory] = useState('')
-
-  return (
-    <div className="asm-overlay" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <form
-        className="asm-box"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="asm-heading"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!title.trim()) return
-          onAdd(title.trim(), story.trim())
-          onClose()
-        }}
-      >
-        <button type="button" className="asm-x" aria-label="Close" onClick={onClose}>
-          <X size={26} />
-        </button>
-        <h2 id="asm-heading">Add user story</h2>
-        <p>Agile Software (AS)</p>
-
-        <label htmlFor="asm-title">Story title <span>*</span></label>
-        <input
-          id="asm-title"
-          autoFocus
-          required
-          placeholder="e.g. Create and manage projects"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-
-        <label htmlFor="asm-story">User story</label>
-        <textarea
-          id="asm-story"
-          rows={3}
-          placeholder="As a [user], I want to [action], so that [benefit]."
-          value={story}
-          onChange={(e) => setStory(e.target.value)}
-        />
-
-        <div className="asm-actions">
-          <button type="button" className="asm-btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="asm-btn asm-primary">Add story</button>
-        </div>
-      </form>
-    </div>
-  )
+  const [description, setDescription] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true); setError('')
+    try { onAdd(await api.createStory(projectId, title.trim(), description.trim())) }
+    catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+  return <Modal title="Add user story" subtitle={subtitle} onClose={onClose} labelledBy="add-story" busy={busy}>
+    <form className="modal-body" onSubmit={(e) => void submit(e)}>
+      <label>Story title *<input className="text-input" required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Create and manage projects"/></label>
+      <label>User story<textarea className="text-input" rows={4} maxLength={10000} placeholder="As a [user], I want to [action], so that [benefit]." value={description} onChange={(e) => setDescription(e.target.value)}/></label>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      <footer className="modal-footer"><button className="button button-secondary" type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button button-primary" disabled={busy || !title.trim()}>{busy ? 'Saving…' : 'Add story'}</button></footer>
+    </form>
+  </Modal>
 }

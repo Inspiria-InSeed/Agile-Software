@@ -1,119 +1,26 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
+import { getSession } from '../api/auth'
+import { api, date } from '../api/workspace'
+import { useResource } from '../components/common/useResource'
+import RequestState from '../components/common/RequestState'
+import AppShell from '../components/layout/AppShell'
+import GoogleLink from '../components/common/GoogleLink'
 
-import {
-  getSession,
-  refreshSession,
-  logout,
-} from '../api/auth'
+function StudentProjects() {
+  const projects = useResource(api.projects)
+  return <AppShell>
+    <div className="page-heading"><h1>My workspace</h1></div>
+    <RequestState {...projects} retry={projects.reload}/>
+    {projects.data && <section className="panel-card"><h2>My projects</h2>
+      {!projects.data.length && <p className="empty-state">Your teacher has not assigned your team to a project yet.</p>}
+      {projects.data.map((project) => <article className="student-project" key={project.id}><h3>{project.title} ({project.key})</h3><p>{project.description || 'No description'}</p><p>Team: {project.owningTeam?.name ?? 'Unassigned'} · Created {date(project.createdAt)}</p></article>)}
+    </section>}
+    {import.meta.env.VITE_GOOGLE_CLIENT_ID && <section className="panel-card"><h2>Account</h2><GoogleLink/></section>}
+  </AppShell>
+}
 
-import './auth/design.css'
-
+// Sprint 1 provides a read-only scoped project view for students; task/sprint actions belong to Sprint 2.
 export default function Workspace() {
-  const navigate = useNavigate()
-
-  const [session, setSession] = useState(getSession)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    if (getSession()) return
-
-    let active = true
-
-    refreshSession()
-      .then((result) => {
-        if (active) setSession(result)
-      })
-      .catch(() => {
-        if (active) {
-          navigate('/sign-in', { replace: true })
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [navigate])
-
-  async function handleRefresh() {
-    setError('')
-    setBusy(true)
-
-    try {
-      const result = await refreshSession()
-      setSession(result)
-    } catch {
-      navigate('/sign-in', { replace: true })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleLogout() {
-    setError('')
-    setBusy(true)
-
-    try {
-      await logout()
-      navigate('/sign-in', { replace: true })
-    } catch (error) {
-      setError(
-        error instanceof Error
-          ? error.message
-          : 'Logout failed.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (!session) {
-    return <p>Checking your session...</p>
-  }
-
-  return (
-  <div className="fx">
-    <div
-      style={{
-        background: 'white',
-        padding: '40px',
-        borderRadius: '20px',
-        display: 'grid',
-        gap: '20px',
-        width: 'min(90%, 480px)',
-      }}
-    >
-      <h1>Welcome, {session.user.name}</h1>
-
-      <p>{session.user.email}</p>
-
-      <p>Role: {session.user.globalRole}</p>
-
-      <p>Status: {session.user.status}</p>
-
-      {error && (
-        <p style={{ color: 'red' }}>{error}</p>
-      )}
-
-      <button
-        className="fx-auth-button"
-        style={{ padding: '15px' }}
-        onClick={handleRefresh}
-        disabled={busy}
-      >
-        Refresh Session
-      </button>
-
-      <button
-        className="fx-auth-button"
-        style={{ padding: '15px' }}
-        onClick={handleLogout}
-        disabled={busy}
-      >
-        Sign Out
-      </button>
-    </div>
-  </div>
-)
+  if (getSession()?.user.globalRole === 'TEACHER') return <Navigate to="/teacher" replace />
+  return <StudentProjects />
 }

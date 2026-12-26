@@ -1,233 +1,73 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Bell, Contact, Home, Layers, Plus, Search, Settings, User, Users, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import './TeacherWorkspace.css'
+import { useCallback, useState, type FormEvent } from 'react'
+import { Contact, Layers, Plus, Users } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { api, date, initial, label, type Project } from '../../api/workspace'
+import AppShell from '../../components/layout/AppShell'
+import Modal from '../../components/common/Modal'
+import SearchInput from '../../components/common/SearchInput'
+import RequestState from '../../components/common/RequestState'
+import { errorMessage, useResource } from '../../components/common/useResource'
 
-// TODO (backend): replace this sample data with API calls
-const startProjects = [
-  { code: 'AS', name: 'Agile Software', created: '21 Dec 2026', team: 'Team Alpha' },
-  { code: 'IW', name: 'iNSEED Website', created: '18 Dec 2026', team: 'Team Beta' },
-  { code: 'CA', name: 'Campus App', created: '15 Dec 2026', team: '' },
-]
-
-const teams = [
-  { name: 'Team Alpha', people: ['AR', 'PD', 'SK'] },
-  { name: 'Team Beta', people: ['RM', 'NJ', 'AK'] },
-  { name: 'Team Gamma', people: ['DS', 'KT', 'VB'] },
-  { name: 'Team Delta', people: ['SP', 'MG', 'TR'] },
-]
-
-const registeredStudents = 24
-
-// The design is 1585 x 992, so scale the page to fit the window
-function useFit() {
-  const [size, setSize] = useState([window.innerWidth, window.innerHeight])
-  useEffect(() => {
-    const onResize = () => setSize([window.innerWidth, window.innerHeight])
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  const [w, h] = size
-  const zoom = Math.min(w / 1585, h / 992)
-  return { zoom, height: h / zoom }
-}
-
-type NewProject = { name: string; code: string; description: string }
-
-function CreateProject({ usedKeys, onClose, onCreate }: {
-  usedKeys: string[]
-  onClose: () => void
-  onCreate: (project: NewProject) => void
-}) {
-  const [name, setName] = useState('')
-  const [code, setCode] = useState('')
+function CreateProject({ onClose, onCreate }: { onClose: () => void; onCreate: (project: Project) => void }) {
+  const [title, setTitle] = useState('')
+  const [key, setKey] = useState('')
   const [description, setDescription] = useState('')
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!name.trim() || !code.trim()) return setError('Enter a project name and key.')
-    if (usedKeys.includes(code.trim())) return setError('This project key is already used.')
-    // TODO (backend): send the new project to the API
-    onCreate({ name: name.trim(), code: code.trim(), description: description.trim() })
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true); setError('')
+    try { onCreate(await api.createProject({ title: title.trim(), key: key.trim().toUpperCase(), description: description.trim() })) }
+    catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
   }
-
-  return (
-    <div className="tw-overlay">
-      <form className="tw-modal" role="dialog" aria-modal="true" aria-label="Create project" onSubmit={submit}>
-        <button type="button" className="tw-close" aria-label="Close" onClick={onClose}><X /></button>
-        <h2>Create project</h2>
-
-        <div className="tw-fields">
-          <label>
-            <span>Project name <i>*</i></span>
-            <input autoFocus required placeholder="e.g. Agile Software" value={name}
-              onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            <span>Project key <i>*</i></span>
-            <input required maxLength={6} placeholder="e.g. AS" value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())} />
-            <small>Unique project identifier.</small>
-          </label>
-        </div>
-
-        <label>
-          <span>Description</span>
-          <textarea placeholder="Describe the purpose of the project." value={description}
-            onChange={(e) => setDescription(e.target.value)} />
-        </label>
-
-        {error && <p className="tw-error">{error}</p>}
-
-        <div className="tw-actions">
-          <button type="button" className="tw-cancel" onClick={onClose}>Cancel</button>
-          <button type="submit" className="tw-submit">Create project</button>
-        </div>
-      </form>
-    </div>
-  )
+  return <Modal title="Create project" labelledBy="create-project" onClose={onClose} busy={busy}>
+    <form className="modal-body" onSubmit={(e) => void submit(e)}>
+      <div className="form-grid">
+        <label>Project name *<input className="text-input" required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Agile Software"/></label>
+        <label>Project key *<input className="text-input" required maxLength={100} pattern="[^\s]+" value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="e.g. AS"/></label>
+      </div>
+      <label>Description<textarea className="text-input" rows={4} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe the purpose of the project."/></label>
+      <div className="muted">Project type: Scrum</div>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      <footer className="modal-footer"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy || !title.trim() || !key.trim()}>{busy ? 'Creating…' : 'Create project'}</button></footer>
+    </form>
+  </Modal>
 }
 
 export default function TeacherWorkspace() {
-  const [projects, setProjects] = useState(startProjects)
-  const [creating, setCreating] = useState(false)
-
-  const stats = [
-    { icon: Layers, value: projects.length, label: 'Projects', note: '' },
-    { icon: Users, value: teams.length, label: 'Teams', note: '' },
-    { icon: Contact, value: registeredStudents, label: 'Total members', note: 'Registered students' },
-  ]
-
-  const addProject = ({ name, code }: NewProject) => {
-    const created = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-    setProjects([{ code, name, created, team: '' }, ...projects])
-    setCreating(false)
-  }
-
-  const fit = useFit()
+  const navigate = useNavigate()
+  const load = useCallback(async () => {
+    const [projects, teams, studentCount] = await Promise.all([api.projects(), api.teams(), api.studentCount()])
+    return { projects, teams, studentCount }
+  }, [])
+  const resource = useResource(load)
   const [query, setQuery] = useState('')
   const [teamFilter, setTeamFilter] = useState('')
-
-  const shown = projects.filter(
-    (p) =>
-      p.name.toLowerCase().includes(query.toLowerCase()) &&
-      (teamFilter === '' || p.team === teamFilter),
-  )
-  const occupied = teams.filter((t) => projects.some((p) => p.team === t.name)).length
-
-  return (
-    <div className="tw" style={fit}>
-      <aside className="tw-side">
-        <a className="active"><Home /> Workspace</a>
-        <a><Users /> Teams</a>
-        <a><Settings /> Settings</a>
-        <div className="tw-me"><span><User /></span> Teacher</div>
-      </aside>
-
-      <div className="tw-main">
-        <header className="tw-top">
-          <span>Workspace</span>
-          <label className="tw-search tw-global">
-            <Search />
-            <input placeholder="Search projects and teams" />
-          </label>
-          <Bell />
-          <span className="tw-avatar">TK</span>
-        </header>
-
-        <main className="tw-content">
-          <div className="tw-heading">
-            <div>
-              <h1>Teacher workspace</h1>
-              <p>View and manage all your projects.</p>
-            </div>
-            <button className="tw-create" onClick={() => setCreating(true)}><Plus /> Create project</button>
-          </div>
-
-          <section className="tw-stats">
-            {stats.map(({ icon: Icon, value, label, note }) => (
-              <div key={label}>
-                <Icon className="tw-stat-icon" />
-                <span>
-                  <strong>{value}</strong>
-                  {label}
-                  {note && <small>{note}</small>}
-                </span>
-              </div>
-            ))}
-          </section>
-
-          <div className="tw-grid">
-            <section className="tw-card">
-              <h2>All projects</h2>
-              <div className="tw-filters">
-                <label className="tw-search">
-                  <Search />
-                  <input
-                    placeholder="Search projects..."
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </label>
-                <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}>
-                  <option value="">All teams</option>
-                  {teams.map((t) => <option key={t.name}>{t.name}</option>)}
-                </select>
-              </div>
-              <table>
-                <thead>
-                  <tr><th>Project name</th><th>Created on</th><th>Assigned team</th></tr>
-                </thead>
-                <tbody>
-                  {shown.map((p) => (
-                    <tr key={p.code}>
-                      <td>
-                        <span className={p.code === 'IW' ? 'tw-code yellow' : 'tw-code'}>{p.code}</span>
-                        {p.code === 'AS' ? <Link to="/teacher/project">{p.name}</Link> : <a>{p.name}</a>}
-                      </td>
-                      <td>{p.created}</td>
-                      <td>{p.team || 'Unassigned'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-
-            <section className="tw-card">
-              <h2>Teams</h2>
-              <p className="tw-count">{teams.length - occupied} free · {occupied} occupied</p>
-              {teams.map((t) => {
-                const project = projects.find((p) => p.team === t.name)
-                return (
-                  <div className="tw-team" key={t.name}>
-                    {t.people.map((n) => <span className="tw-avatar" key={n}>{n}</span>)}
-                    <div>
-                      <b>{t.name}</b>
-                      <span>{project ? project.name : 'No project assigned'}</span>
-                    </div>
-                    <em className={project ? 'busy' : 'free'}>{project ? 'Occupied' : 'Free'}</em>
-                  </div>
-                )
-              })}
-            </section>
-          </div>
-        </main>
+  const [creating, setCreating] = useState(false)
+  const data = resource.data
+  const filtered = data?.projects.filter((p) => `${p.title} ${p.key}`.toLowerCase().includes(query.toLowerCase()) && (!teamFilter || (teamFilter === 'unassigned' ? !p.owningTeamId : p.owningTeamId === teamFilter))) ?? []
+  return <AppShell>
+    <div className="page-heading"><div><h1>Teacher workspace</h1><p className="page-description">View and manage your projects.</p></div><button className="button button-primary" onClick={() => setCreating(true)}><Plus size={18}/> Create project</button></div>
+    <RequestState {...resource} retry={resource.reload}/>
+    {data && <>
+      <section className="mvp-stats">
+        {([{ icon: Layers, count: data.projects.length, text: 'Projects' }, { icon: Users, count: data.teams.length, text: 'Teams' }, { icon: Contact, count: data.studentCount, text: 'Registered students' }]).map(({ icon: Icon, count, text }) => <div key={text}><Icon size={27}/><span><strong>{count}</strong>{text}</span></div>)}
+      </section>
+      <div className="teacher-grid">
+        <section className="panel-card">
+          <h2>All projects</h2>
+          <div className="table-toolbar"><SearchInput id="project-search" value={query} onChange={setQuery} placeholder="Search projects…"/><select aria-label="Filter by team" className="text-input" value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}><option value="">All teams</option><option value="unassigned">Unassigned</option>{data.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
+          <div className="table-scroll"><table className="data-table"><thead><tr><th>Project name</th><th>Created on</th><th>Assigned team</th></tr></thead><tbody>{filtered.map((p) => <tr key={p.id}><td><Link className="project-row-link" to={`/teacher/project/${p.id}`}><span className="project-code">{p.key}</span>{p.title}</Link>{p.archivedAt && <small> Archived</small>}</td><td>{date(p.createdAt)}</td><td>{p.owningTeam?.name ?? 'Unassigned'}</td></tr>)}</tbody></table>{!filtered.length && <p className="empty-state">No projects found.</p>}</div>
+        </section>
+        <section className="panel-card"><div className="panel-heading"><h2>Teams</h2><Link className="document-link" to="/teacher/teams">View teams</Link></div>
+          <p className="muted">{data.teams.filter((t) => t.availability === 'FREE').length} free · {data.teams.filter((t) => t.availability === 'OCCUPIED').length} occupied</p>
+          {data.teams.map((t) => <div className="team-summary-row" key={t.id}><div className="mvp-avatars">{t.memberPreview?.map((m) => <span className="avatar avatar-small" key={m.id} title={m.name}>{initial(m.name)}</span>)}</div><div><Link to={`/teacher/teams?team=${t.id}`}><strong>{t.name}</strong></Link><small>{t.activeProject?.title ?? 'No project assigned'}</small></div><span className={`status-pill ${t.availability === 'FREE' ? 'status-active' : 'status-occupied'}`}>{label(t.availability)}</span></div>)}
+          {!data.teams.length && <p className="empty-state">No teams created.</p>}
+        </section>
       </div>
-
-      {creating && (
-        <CreateProject
-          usedKeys={projects.map((p) => p.code)}
-          onClose={() => setCreating(false)}
-          onCreate={addProject}
-        />
-      )}
-    </div>
-  )
+    </>}
+    {creating && <CreateProject onClose={() => setCreating(false)} onCreate={(project) => { setCreating(false); navigate(`/teacher/project/${project.id}`) }}/>}
+  </AppShell>
 }

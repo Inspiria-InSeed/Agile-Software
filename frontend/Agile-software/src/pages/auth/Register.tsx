@@ -11,7 +11,6 @@ import {
   User,
 } from 'lucide-react'
 
-import google from '../../assets/auth/google.png'
 import { apiRequest } from '../../api/client'
 import './design.css'
 
@@ -216,16 +215,6 @@ export default function Register() {
             <ArrowRight size={18} />
           </button>
         </form>
-
-        <div className="fx-auth-divider">OR</div>
-
-        <button
-          className="fx-auth-button fx-auth-button-outline"
-          type="button"
-        >
-          <img src={google} alt="" />
-          Continue with Google
-        </button>
 
         <p className="fx-auth-switch">
           Already have an account?{' '}

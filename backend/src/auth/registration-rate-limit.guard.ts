@@ -23,7 +23,9 @@ export class RegistrationRateLimitGuard implements CanActivate {
     const request = context
       .switchToHttp()
       .getRequest<Request>();
-    let ip = request.socket.remoteAddress;
+    // Express trusts no forwarding headers by default. Only a configured exact proxy
+    // IP can affect request.ip in a public demo.
+    let ip = request.ip ?? request.socket.remoteAddress;
     if (ip?.startsWith('::ffff:') &&
       isIP(ip.slice(7)) === 4) {
       ip = ip.slice(7);

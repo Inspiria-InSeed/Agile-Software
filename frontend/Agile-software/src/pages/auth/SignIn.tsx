@@ -1,20 +1,21 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
 
 import art from '../../assets/auth/signin-art.png'
-import google from '../../assets/auth/google.png'
-import { login } from '../../api/auth'
+import { login, loginWithGoogle } from '../../api/client'
+import GoogleSignIn from '../../components/common/GoogleSignIn'
 import './design.css'
 
 export default function SignIn() {
   const navigate = useNavigate()
+  const location = useLocation()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<string>(location.state?.logoutError ?? '')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   async function handleSubmit(e: FormEvent) {
@@ -52,6 +53,14 @@ export default function SignIn() {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  async function handleGoogle(credential: string) {
+    if (isSubmitting) return
+    setError(''); setIsSubmitting(true)
+    try { await loginWithGoogle(credential); navigate('/workspace', { replace: true }) }
+    catch (error) { setError(error instanceof Error ? error.message : 'Google sign-in failed.') }
+    finally { setIsSubmitting(false) }
   }
 
   return (
@@ -129,17 +138,7 @@ export default function SignIn() {
 
         </form>
 
-        <div className="fx-auth-divider">OR</div>
-
-        <button
-          className="fx-auth-button fx-auth-button-outline"
-          type="button"
-          disabled
-          title="Google integration is not connected yet"
-        >
-          <img src={google} alt="" />
-          Continue with Google
-        </button>
+        <GoogleSignIn disabled={isSubmitting} onCredential={(credential) => void handleGoogle(credential)}/>
 
         <p className="fx-auth-switch">
           Don't have an account?{' '}

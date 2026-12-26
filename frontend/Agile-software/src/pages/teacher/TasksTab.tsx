@@ -1,78 +1,44 @@
-import { useState } from 'react'
-import { Calendar, FileText, Layers, Search, User, X } from 'lucide-react'
-import './TasksTab.css'
+import { useCallback, useState } from 'react'
+import { X } from 'lucide-react'
+import { api, date, label } from '../../api/workspace'
+import SearchInput from '../../components/common/SearchInput'
+import RequestState from '../../components/common/RequestState'
+import { useResource } from '../../components/common/useResource'
 
-// TODO (backend): replace this sample data with API calls
-const tasks = [
-  { key: 'AS-04', title: 'Design login page', assignee: 'Ananya Roy', status: 'Done', text: 'Design the login page for teachers and students.', dates: '21 – 22 Dec 2026' },
-  { key: 'AS-05', title: 'Design teacher workspace', assignee: 'Priya Das', status: 'In progress', text: 'Design the teacher workspace with project creation, team availability and registered student count.', dates: '21 – 25 Dec 2026' },
-  { key: 'AS-06', title: 'Connect project API', assignee: 'Soham Kundu', status: 'To do', text: 'Connect the project screens to the backend API.', dates: '21 – 25 Dec 2026' },
-  { key: 'AS-07', title: 'Design team management', assignee: 'Kavya Sen', status: 'To do', text: 'Design the screens for managing student teams.', dates: '21 – 25 Dec 2026' },
-]
+function TaskDetails({ projectId, taskId, onClose, onStory }: { projectId: string; taskId: string; onClose: () => void; onStory: (storyId: string) => void }) {
+  const load = useCallback(() => api.task(projectId, taskId), [projectId, taskId])
+  const task = useResource(load)
+  const data = task.data
+  return <aside className="panel-card task-detail"><div className="panel-heading"><h2>Task details</h2><button className="icon-button" aria-label="Close task details" onClick={onClose}><X size={20}/></button></div>
+    <RequestState {...task} retry={task.reload}/>
+    {data && <><p className="muted">{data.key}</p><h3>{data.title}</h3><span className="status-pill status-active">{label(data.status)}</span><dl className="task-fields">
+      <dt>User story</dt><dd>{data.story ? <button className="document-link" onClick={() => onStory(data.story!.id)}>{data.story.key} {data.story.title}</button> : 'Not linked'}</dd>
+      <dt>Description</dt><dd className="preserve-text">{data.description || 'No description'}</dd>
+      <dt>Assignee</dt><dd>{data.assignee?.name ?? 'Unassigned'}</dd>
+      <dt>Priority</dt><dd>{label(data.priority)}</dd>
+      <dt>Sprint</dt><dd>{data.sprint?.name ?? 'Not in a sprint'}</dd>
+      <dt>Due date</dt><dd>{date(data.dueDate)}</dd>
+    </dl></>}
+  </aside>
+}
 
-const badge = (status: string) => `tk-badge ${status.toLowerCase().replace(' ', '-')}`
-
-export default function TasksTab({ onStory }: { onStory: () => void }) {
+export default function TasksTab({ projectId, onStory }: { projectId: string; onStory: (storyId: string) => void }) {
+  const load = useCallback(() => api.tasks(projectId), [projectId])
+  const tasks = useResource(load)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
-  const [member, setMember] = useState('')
-  const [openKey, setOpenKey] = useState('AS-05')
-  const open = tasks.find((t) => t.key === openKey)
-  const shown = tasks.filter((t) =>
-    `${t.key} ${t.title}`.toLowerCase().includes(query.toLowerCase()) &&
-    (!status || t.status === status) &&
-    (!member || t.assignee === member),
-  )
-
-  return (
-    <section className="tk">
-      <div className="tk-left">
-        <h2>Tasks</h2>
-        <div className="tk-filters">
-          <label className="tk-search">
-            <Search />
-            <input placeholder="Search tasks..." value={query} onChange={(e) => setQuery(e.target.value)} />
-          </label>
-          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">All statuses</option>
-            <option>To do</option>
-            <option>In progress</option>
-            <option>Done</option>
-          </select>
-          <select aria-label="Member" value={member} onChange={(e) => setMember(e.target.value)}>
-            <option value="">All members</option>
-            {tasks.map((t) => <option key={t.assignee}>{t.assignee}</option>)}
-          </select>
-        </div>
-
-        <div className="tk-table">
-          <div className="tk-row tk-th"><span>Key</span><span>Task</span><span>Assignee</span><span>Status</span></div>
-          {shown.map((t) => (
-            <div key={t.key} className={t.key === openKey ? 'tk-row selected' : 'tk-row'}>
-              <span>{t.key}</span>
-              <button type="button" onClick={() => setOpenKey(t.key)}>{t.title}</button>
-              <span>{t.assignee}</span>
-              <span className={badge(t.status)}>{t.status}</span>
-            </div>
-          ))}
-          {shown.length === 0 && <div className="tk-row">No tasks found.</div>}
-        </div>
-      </div>
-
-      {open && (
-        <aside className="tk-panel">
-          <button type="button" className="tk-close" aria-label="Close" onClick={() => setOpenKey('')}><X /></button>
-          <span className="tk-key">{open.key}</span>
-          <h3>{open.title}</h3>
-          <span className={badge(open.status)}>{open.status}</span>
-          <div className="tk-item"><FileText /><div><b>User story</b>
-            <button type="button" onClick={onStory}>AS-01 Create and manage projects</button></div></div>
-          <div className="tk-item"><FileText /><div><b>Description</b>{open.text}</div></div>
-          <div className="tk-item"><User /><div><b>Assignee</b>{open.assignee}</div></div>
-          <div className="tk-item"><Layers /><div><b>Sprint</b>Sprint 01</div></div>
-          <div className="tk-item"><Calendar /><div><b>Dates</b>{open.dates}</div></div>
-        </aside>
-      )}
+  const [assignee, setAssignee] = useState('')
+  const [selected, setSelected] = useState<string | null>(null)
+  const members = new Map(tasks.data?.flatMap((task) => task.assignee ? [[task.assignee.id, task.assignee.name] as const] : []))
+  const shown = tasks.data?.filter((task) => `${task.key} ${task.title}`.toLowerCase().includes(query.toLowerCase()) && (!status || task.status === status) && (!assignee || (assignee === 'unassigned' ? !task.assigneeId : assignee === task.assigneeId))) ?? []
+  return <div className="feature-page"><div className="page-heading"><h1>Tasks</h1></div><div className={selected ? 'task-grid' : ''}>
+    <section className="panel-card"><div className="table-toolbar">
+      <SearchInput id="task-search" value={query} onChange={setQuery} placeholder="Search tasks…"/>
+      <select className="text-input" aria-label="Task status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'CHANGES_REQUESTED', 'DONE'].map((item) => <option key={item} value={item}>{label(item)}</option>)}</select>
+      <select className="text-input" aria-label="Task assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">All members</option><option value="unassigned">Unassigned</option>{[...members].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+    </div><RequestState {...tasks} retry={tasks.reload}/>
+    {tasks.data && <div className="table-scroll"><table className="data-table"><thead><tr><th>Key</th><th>Task</th><th>Assignee</th><th>Status</th></tr></thead><tbody>{shown.map((task) => <tr key={task.id} className={selected === task.id ? 'selected-task' : ''}><td>{task.key}</td><td><button className="document-link" onClick={() => setSelected(task.id)}>{task.title}</button></td><td>{task.assignee?.name ?? 'Unassigned'}</td><td>{label(task.status)}</td></tr>)}</tbody></table>{!shown.length && <p className="empty-state">No tasks found.</p>}</div>}
     </section>
-  )
+    {selected && <TaskDetails key={selected} projectId={projectId} taskId={selected} onClose={() => setSelected(null)} onStory={onStory}/>}
+  </div></div>
 }

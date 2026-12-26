@@ -2,7 +2,7 @@
  * FILE GUIDE
  * Application entry point. Creates the NestJS server, enables cookies, CORS, validation,
  * error handling and Swagger, then starts listening. Authentication and registration flags
- * control the development-only listener.
+ * control the local or explicitly opted-in HTTPS demo listener.
  */
 
 import 'dotenv/config';
@@ -18,8 +18,10 @@ import { HttpExceptionFilter, } from './common/filters/http-exception.filter';
 import { isRegistrationEnabled, } from './config/registration-activation.config';
 import {
   isLoginEnabled,
+  isPublicDemoEnabled,
   getLoginAllowedOrigins,
 } from './config/login-activation.config';
+import { getTrustedDemoProxies } from './config/demo-proxy.config';
 
 // Build the application and configure the global HTTP pipeline before starting the server.
 async function bootstrap() {
@@ -27,11 +29,15 @@ async function bootstrap() {
   const loginEnabled = isLoginEnabled();
   const app = await NestFactory.create(AppModule.forRoot());
   app.setGlobalPrefix('api');
+  const trustedProxies = getTrustedDemoProxies();
+  if (trustedProxies.length) {
+    app.getHttpAdapter().getInstance().set('trust proxy', trustedProxies);
+  }
   // Parse the Cookie header into request.cookies, so the
   // refresh and logout endpoints can read refresh_token.
   app.use(cookieParser());
   app.enableShutdownHooks();
-  if (loginEnabled) {
+  if (loginEnabled || registrationEnabled) {
     app.enableCors({
       origin: getLoginAllowedOrigins(),
       credentials: true,
@@ -63,9 +69,14 @@ async function bootstrap() {
     }, 'access-token');
   }
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerBuilder.build());
-  SwaggerModule.setup('api/docs', app, swaggerDocument);
+  // Swagger remains local during an opt-in public demo.
+  if (!isPublicDemoEnabled()) SwaggerModule.setup('api/docs', app, swaggerDocument);
   const port = process.env.PORT ?? 3000;
-  if (registrationEnabled || loginEnabled) {
+  if (isPublicDemoEnabled()) {
+    // A private service behind the operator's TLS reverse proxy.
+    await app.listen(port, '0.0.0.0');
+  }
+  else if (registrationEnabled || loginEnabled) {
     await app.listen(port, '127.0.0.1');
   }
   else {

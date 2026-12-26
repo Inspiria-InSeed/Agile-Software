@@ -168,6 +168,13 @@ export class TeacherAccountsService {
       if (target.status === dto.status) {
         return this.getAccountInTx(tx, targetUserId);
       }
+      // A suspended leader cannot perform their assigned duties. Require a
+      // replacement (or removal from the team) before suspending the account.
+      if (dto.status !== UserStatus.ACTIVE && await tx.team.findFirst({
+        where: { leaderId: targetUserId }, select: { id: true },
+      })) {
+        throw new ConflictException('Appoint a replacement team leader or remove the leader from the team first');
+      }
       // Prevent removing the last active teacher in the system.
       if (target.global_role === GlobalRole.TEACHER &&
         target.status === UserStatus.ACTIVE &&
@@ -235,6 +242,13 @@ export class TeacherAccountsService {
       }
       if (target.global_role === dto.globalRole) {
         return this.getAccountInTx(tx, targetUserId);
+      }
+      // Only students may belong to teams. The target user is locked, as in
+      // the membership service, so promotion cannot race with a new membership.
+      if (dto.globalRole === GlobalRole.TEACHER && await tx.teamMembership.findUnique({
+        where: { userId: targetUserId }, select: { id: true },
+      })) {
+        throw new ConflictException('Remove this student from their team before promoting them to teacher');
       }
       // Prevent demoting the last active teacher in the system.
       if (target.global_role === GlobalRole.TEACHER &&

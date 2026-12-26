@@ -7,20 +7,20 @@
   "license": "UNLICENSED",
   "scripts": {
     "bootstrap:teacher": "node dist/src/teacher-bootstrap/teacher-bootstrap.cli.js",
-    "build": "prisma generate && npx tsc",
+    "build": "prisma generate --config prisma7.config.ts && npx tsc",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
+    "start:prod": "node dist/src/main.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
     "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
-    "prebuild": "prisma generate"
+    "prebuild": "prisma generate --config prisma7.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1197.0",

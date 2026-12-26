@@ -1,221 +1,72 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import {
-  Bell, Calendar, ChartNoAxesColumnIncreasing, FileText, Home, Layers, Plus,
-  Search, Settings, SquareCheck, User, Users,
-} from 'lucide-react'
-import './TeacherWorkspace.css'
-import './ProjectOverview.css'
+import { useCallback, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { CalendarDays, ChartNoAxesColumnIncreasing, FileText, Layers, Plus, SquareCheck, Users } from 'lucide-react'
+import { api, date, initial, label, type Overview, type Project } from '../../api/workspace'
+import { useResource } from '../../components/common/useResource'
+import RequestState from '../../components/common/RequestState'
+import SearchInput from '../../components/common/SearchInput'
+import AppShell from '../../components/layout/AppShell'
 import AddStoryModal from './AddStoryModal'
+import StoryDetailsModal from './StoryDetailsModal'
 import TasksTab from './TasksTab'
 import TeamTab from './TeamTab'
-import StoryDetailsModal from './StoryDetailsModal'
+import Documentation from '../../features/documentation/Documentation'
 
-// TODO (backend): replace this sample data with API calls
-const tasks = { todo: 4, doing: 3, done: 7 }
-const sprint = { done: 6, total: 10 }
-const stories = [
-    { key: 'AS-01', title: 'Create and manage projects', text: 'As a teacher, I should be able to create a project and write stories about it, assign teams, track the progress of ongoing work, and access all project information in one place so that I can manage my work easily.' },
-  { key: 'AS-02', title: 'Assign teams to a project', text: 'As a teacher, I should be able to assign and manage student teams for a project.' },
-  { key: 'AS-03', title: 'View my assigned tasks', text: 'As a student, I should be able to view my assigned tasks.' },
-]
-
-const updates = [
-  { initials: 'AR', who: 'Ananya Roy', what: 'moved AS-07 to Done', when: 'Today, 10:15 AM' },
-  { initials: 'PD', who: 'Priya Das', what: 'updated AS-09', when: 'Today, 9:40 AM' },
-  { initials: 'SK', who: 'Soham Kundu', what: 'started AS-08', when: 'Yesterday' },
-  { initials: 'T', who: 'Teacher', what: 'added a user story', when: 'Yesterday' },
-]
-
-const tabs = [
-  { icon: FileText, label: 'Overview' },
-  { icon: FileText, label: 'User stories' },
-  { icon: SquareCheck, label: 'Tasks' },
-  { icon: Users, label: 'Teams' },
-  { icon: FileText, label: 'Documentation' },
-]
-
-// The design is 1585 x 992, so scale the page to fit the window
-function useFit() {
-  const [size, setSize] = useState([window.innerWidth, window.innerHeight])
-  useEffect(() => {
-    const onResize = () => setSize([window.innerWidth, window.innerHeight])
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  const [w, h] = size
-  const zoom = Math.min(w / 1585, h / 992)
-  return { zoom, height: h / zoom }
-}
-
-function UserStories() {
+function Stories({ project, onStory, onChange }: { project: Project; onStory: (id: string) => void; onChange: () => void }) {
+  const load = useCallback(() => api.stories(project.id), [project.id])
+  const stories = useResource(load)
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState(false)
-  const [list, setList] = useState(stories)
-    const [selected, setSelected] = useState<(typeof stories)[number] | null>(null)
-  const shown = list.filter((st) =>
-    `${st.key} ${st.title} ${st.text}`.toLowerCase().includes(query.toLowerCase()),
-  )
-
-  const addStory = (title: string, text: string) => {
-    // TODO (backend): save the story through the API
-    const key = `AS-${String(stories.length + 1).padStart(2, '0')}`
-    stories.push({ key, title, text })
-    setList([...stories])
-    setQuery('')
-  }
-
-  return (
-    <section>
-      <div className="po-head">
-        <h2>User stories</h2>
-        <button type="button" onClick={() => setAdding(true)}><Plus /> Add story</button>
-      </div>
-      <label className="tw-search po-find">
-        <Search />
-        <input placeholder="Search stories..." value={query} onChange={(e) => setQuery(e.target.value)} />
-      </label>
-      <div className="po-table">
-        <div className="po-line po-th"><span>Key</span><span>User story</span></div>
-        {shown.map((st) => (
-          <div className="po-line" key={st.key}>
-            <a href="#" onClick={(e) => { e.preventDefault(); setSelected(st) }}>{st.key}</a>
-            <div><b>{st.title}</b><p>{st.text}</p></div>
-          </div>
-        ))}
-        {shown.length === 0 && <div className="po-line">No stories found.</div>}
-      </div>
-      {selected && (
-        <StoryDetailsModal story={selected} onClose={() => setSelected(null)} />
-      )}
-      {adding && <AddStoryModal onClose={() => setAdding(false)} onAdd={addStory} />}
+  const shown = stories.data?.filter((story) => `${story.key} ${story.title} ${story.description ?? ''}`.toLowerCase().includes(query.toLowerCase())) ?? []
+  return <div className="feature-page">
+    <div className="page-heading"><h1>User stories</h1>{!project.archivedAt && <button className="button button-primary" onClick={() => setAdding(true)}><Plus size={18}/> Add story</button>}</div>
+    <section className="panel-card"><SearchInput id="story-search" value={query} onChange={setQuery} placeholder="Search stories…"/><RequestState {...stories} retry={stories.reload}/>
+      {stories.data && <div className="table-scroll"><table className="data-table"><thead><tr><th>Key</th><th>User story</th></tr></thead><tbody>{shown.map((story) => <tr key={story.id}><td><button className="document-link" onClick={() => onStory(story.id)}>{story.key}</button></td><td><button className="story-title-link" onClick={() => onStory(story.id)}>{story.title}</button><p className="story-truncated">{story.description}</p></td></tr>)}</tbody></table>{!shown.length && <p className="empty-state">No user stories found.</p>}</div>}
     </section>
-  )
+    {adding && <AddStoryModal projectId={project.id} subtitle={`${project.title} (${project.key})`} onClose={() => setAdding(false)} onAdd={() => { setAdding(false); stories.reload(); onChange() }}/>}
+  </div>
+}
+
+function OverviewContent({ overview }: { overview: Overview }) {
+  const { taskProgress: progress, currentSprint: sprint, recentWorkUpdates: updates } = overview
+  const statuses = [{ name: 'To do', count: progress.todo, color: '#f5b700' }, { name: 'In progress', count: progress.inProgress, color: '#0755ef' }, { name: 'In review', count: progress.inReview, color: '#7c64ca' }, { name: 'Changes requested', count: progress.changesRequested, color: '#d47e2d' }, { name: 'Done', count: progress.done, color: '#35aa69' }]
+  return <>
+    <section className="mvp-stats">{[{ icon: Layers, value: overview.storyCount, name: 'User stories' }, { icon: SquareCheck, value: overview.taskCount, name: 'Tasks' }, { icon: ChartNoAxesColumnIncreasing, value: `${overview.percentComplete}%`, name: 'Complete' }].map(({ icon: Icon, value, name }) => <div key={name}><Icon size={28}/><span><strong>{value}</strong>{name}</span></div>)}</section>
+    <div className="teacher-grid"><div className="overview-stack">
+      <section className="panel-card"><h2>Current sprint</h2>{sprint ? <><div className="panel-heading"><h3>{sprint.name}</h3><span className="status-pill status-active">{label(sprint.status)}</span></div><p>{date(sprint.plannedStartDate)} – {date(sprint.plannedEndDate)}</p><p><b>Sprint goal:</b> {sprint.goal || 'Not specified'}</p><progress max={100} value={sprint.progress.percentComplete}/><p>{sprint.progress.done} of {sprint.progress.total} tasks complete · {sprint.progress.percentComplete}%</p></> : <p className="empty-state">No active sprint yet.</p>}</section>
+      <section className="panel-card"><h2>Task progress</h2><div className="mvp-progress" aria-label={`${progress.percentComplete}% complete`}>{statuses.filter((s) => s.count > 0).map((s) => <span key={s.name} style={{ flex: s.count, backgroundColor: s.color }}/>)}</div><div className="progress-legend">{statuses.map((s) => <span key={s.name}><i style={{ backgroundColor: s.color }}/>{s.name} <strong>{s.count}</strong></span>)}</div>{!progress.total && <p className="muted">No tasks yet.</p>}</section>
+    </div><section className="panel-card"><h2>Recent work updates</h2>{updates.map((update) => <div className="activity-item" key={update.id}><span className="avatar avatar-small">{initial(update.actorName ?? 'System')}</span><div><strong>{update.actorName ?? 'System'}</strong><p>{label(update.action)}{update.targetTitle ? ` · ${update.targetTitle}` : ''}</p><small>{new Date(update.createdAt).toLocaleString('en-IN')}</small></div></div>)}{!updates.length && <p className="empty-state">No recent work updates.</p>}</section></div>
+  </>
+}
+const tabs = [{ id: 'overview', name: 'Overview', icon: FileText }, { id: 'stories', name: 'User stories', icon: FileText }, { id: 'tasks', name: 'Tasks', icon: SquareCheck }, { id: 'teams', name: 'Teams', icon: Users }, { id: 'documentation', name: 'Documentation', icon: FileText }]
+
+function ProjectView({ id }: { id: string }) {
+  const load = useCallback(() => api.overview(id), [id])
+  const overview = useResource(load)
+  const [params, setParams] = useSearchParams()
+  const tab = tabs.find((item) => item.id === params.get('tab'))?.id ?? 'overview'
+  const [storyId, setStoryId] = useState<string | null>(null)
+  const project = overview.data?.project
+  return <AppShell title={`Workspace${project ? ' / ' + project.title : ''}`}>
+    <Link className="document-link" to="/teacher">← All projects</Link>
+    <RequestState {...overview} retry={overview.reload}/>
+    {project && overview.data && <>
+      <header className="project-header mvp-project-header"><div className="project-heading-main"><span className="project-code">{project.key}</span><div><div className="title-and-status"><h1>{project.title}</h1></div><p className="project-subtitle">{project.description || 'No description'}</p><div className="project-metadata"><span className="status-pill status-active">{label(project.status)}</span><span><CalendarDays size={17}/> Created {date(project.createdAt)}</span><span><Users size={17}/> {project.owningTeam?.name ?? 'Unassigned'}</span></div></div></div></header>
+      <nav className="project-tabs" aria-label="Project sections">{tabs.map(({ id: value, name, icon: Icon }) => <button type="button" key={value} className={`project-tab${tab === value ? ' active' : ''}`} aria-current={tab === value ? 'page' : undefined} onClick={() => setParams(value === 'overview' ? {} : { tab: value })}><Icon size={19}/>{name}</button>)}</nav>
+      <div className="project-tab-content">
+        {tab === 'overview' && <OverviewContent overview={overview.data}/>}
+        {tab === 'stories' && <Stories project={project} onStory={setStoryId} onChange={overview.reload}/>}
+        {tab === 'tasks' && <TasksTab projectId={id} onStory={setStoryId}/>}
+        {tab === 'teams' && <TeamTab project={project} onChange={overview.reload}/>}
+        {tab === 'documentation' && <Documentation project={project} onChange={overview.reload}/>}
+      </div>
+      {storyId && <StoryDetailsModal projectId={id} storyId={storyId} subtitle={project.title} onClose={() => setStoryId(null)}/>}
+    </>}
+  </AppShell>
 }
 
 export default function ProjectOverview() {
-  const [tab, setTab] = useState('Overview')
-  const fit = useFit()
-  const total = tasks.todo + tasks.doing + tasks.done
-  const stats = [
-    { icon: Layers, value: stories.length, label: 'User stories' },
-    { icon: SquareCheck, value: total, label: 'Tasks' },
-    { icon: ChartNoAxesColumnIncreasing, value: `${Math.round((tasks.done / total) * 100)}%`, label: 'Complete' },
-  ]
-  const sprintPercent = Math.round((sprint.done / sprint.total) * 100)
-
-  return (
-    <div className="tw po" style={fit}>
-      <aside className="tw-side">
-        <Link className="active" to="/teacher"><Home /> Workspace</Link>
-        <a><Users /> Teams</a>
-        <a><Settings /> Settings</a>
-        <div className="tw-me"><span><User /></span> Teacher</div>
-      </aside>
-
-      <div className="tw-main">
-        <header className="tw-top">
-          <span className="po-crumb"><Link to="/teacher">Workspace</Link> / <b>Agile Software</b></span>
-          <label className="tw-search tw-global">
-            <Search />
-            <input placeholder="Search projects and teams" />
-          </label>
-          <Bell />
-          <span className="tw-avatar">TK</span>
-        </header>
-
-        <main className="po-content">
-          <section className="po-hero">
-            <span className="po-badge">AS</span>
-            <div>
-              <h1>Agile Software</h1>
-              <p>Agile project management workspace for student teams.</p>
-              <div className="po-meta">
-                <span className="po-pill">In progress</span>
-                <span><Calendar /> Created 21 Dec 2026</span>
-                <span style={{ color: '#6b7399' }}><Users /> Unassigned</span>
-              </div>
-            </div>
-          </section>
-
-          <nav className="po-tabs">
-            {tabs.map(({ icon: Icon, label }) => (
-              <span key={label} className={label === tab ? 'active' : ''}
-                onClick={() => ['Overview', 'User stories', 'Tasks', 'Teams'].includes(label) && setTab(label)}>
-                <Icon /> {label}
-              </span>
-            ))}
-          </nav>
-
-          {tab === 'Overview' ? (
-          <>
-
-          <section className="po-stats">
-            {stats.map(({ icon: Icon, value, label }) => (
-              <div key={label}>
-                <i><Icon /></i>
-                <span><strong>{value}</strong>{label}</span>
-              </div>
-            ))}
-          </section>
-
-          <div className="po-grid">
-            <div>
-              <section className="po-card po-sprint">
-                <h2>Current sprint</h2>
-                <div className="po-row">
-                  <h3>Sprint 01</h3>
-                  <span className="po-pill">In progress</span>
-                  <span className="po-dates"><Calendar /> 21–25 Dec 2026</span>
-                </div>
-                <div className="po-goal"><span>Sprint goal</span> Deliver the first functional product demo.</div>
-                <div className="po-bar"><b style={{ width: `${sprintPercent}%` }} /></div>
-                <div className="po-under">
-                  <span>{sprint.done} of {sprint.total} tasks complete</span>
-                  <span>{sprintPercent}%</span>
-                </div>
-              </section>
-
-              <section className="po-card po-progress">
-                <h2>Task progress</h2>
-                <div className="po-split">
-                  <b className="todo" style={{ flex: tasks.todo }} />
-                  <b className="doing" style={{ flex: tasks.doing }} />
-                  <b className="done" style={{ flex: tasks.done }} />
-                </div>
-                <div className="po-legend">
-                  <span><i className="todo" /> To do <strong>{tasks.todo}</strong></span>
-                  <span><i className="doing" /> In progress <strong>{tasks.doing}</strong></span>
-                  <span><i className="done" /> Done <strong>{tasks.done}</strong></span>
-                </div>
-              </section>
-            </div>
-
-            <section className="po-card po-updates">
-              <h2>Recent work updates</h2>
-              <ul>
-                {updates.map((u) => (
-                  <li key={u.initials}>
-                    <span className="tw-avatar">{u.initials}</span>
-                    <div>
-                      <p><b>{u.who}</b> {u.what}</p>
-                      <small>{u.when}</small>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </div>
-          </>
-          ) : tab === 'Teams' ? (
-            <TeamTab />
-          ) : tab === 'Tasks' ? (
-            <TasksTab onStory={() => setTab('User stories')} />
-          ) : (
-            <UserStories />
-          )}
-        </main>
-      </div>
-    </div>
-  )
+  const { projectId } = useParams()
+  if (!projectId) return <Link to="/teacher">Return to workspace</Link>
+  return <ProjectView key={projectId} id={projectId}/>
 }
