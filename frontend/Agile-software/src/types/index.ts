@@ -39,3 +39,72 @@ export interface Account {
   role: AccountRole
   status: AccountStatus
 }
+
+export interface ProjectMetadata {
+  id: string
+  code: string
+  title: string
+  description: string
+  status: string
+  createdAt: string
+}
+
+export interface WorkspaceUser {
+  id: string
+  name: string
+  email: string
+  role: string
+}
+
+export interface WorkspaceActivity {
+  id: string
+  title: string
+  description: string
+  dateLabel: string
+  tone: 'blue' | 'gold' | 'green'
+}
+
+export interface WorkspaceContext {
+  project: ProjectMetadata
+  currentUser: WorkspaceUser
+  activity: WorkspaceActivity[]
+}
+
+export interface UserStory {
+  id: string
+  key: string
+  projectId: string
+  title: string
+  description: string
+}
+
+export type TaskStatus = 'To do' | 'In progress' | 'Complete'
+
+export interface Sprint {
+  id: string
+  projectId: string
+  number: number
+  name: string
+  status: 'Active' | 'Completed'
+  startsAt: string
+  endsAt: string
+  goal: string
+}
+
+export interface TaskItem {
+  id: string
+  key: string
+  projectId: string
+  storyId: string | null
+  sprintId: string | null
+  title: string
+  description: string
+  assigneeId: string | null
+  status: TaskStatus
+}
+
+export interface AssigneeOption {
+  id: string
+  name: string
+  email: string
+}

@@ -569,3 +569,155 @@
     padding: 28px 22px;
   }
 }
+
+/* Restore the original single-card sign-in layout without affecting register or verification. */
+.fx.fx-signin {
+  --u: max(.55px, min(.0625vw, .11111vh));
+  padding: 0;
+  background: #f4f7fe url(../../assets/auth/bg.jpg) center/100% 100% no-repeat;
+  text-align: center;
+}
+
+.fx.fx-signin .fx-auth-card {
+  display: block;
+  width: calc(702 * var(--u));
+  height: calc(821 * var(--u));
+  min-height: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: calc(32 * var(--u));
+  background: #fefefe;
+  box-shadow: 0 calc(8 * var(--u)) calc(30 * var(--u)) rgba(40, 70, 160, .16);
+}
+
+.fx.fx-signin .fx-auth-card > * {
+  position: absolute;
+}
+
+.fx.fx-signin .fx-auth-card > form {
+  position: static;
+  display: block;
+}
+
+.fx.fx-signin .fx-auth-form > * {
+  position: absolute;
+}
+
+.fx.fx-signin .fx-auth-art {
+  left: calc(189 * var(--u));
+  top: calc(12 * var(--u));
+  width: calc(324 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-card > h1 {
+  top: calc(208 * var(--u));
+  font-size: calc(44 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-card > .fx-auth-subtitle {
+  top: calc(264 * var(--u));
+  font-size: calc(24 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-field {
+  left: calc(82 * var(--u));
+  width: calc(538 * var(--u));
+  text-align: left;
+}
+
+.fx.fx-signin .fx-auth-field:nth-of-type(1) {
+  position: absolute;
+  top: calc(313 * var(--u));
+  width: calc(538 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-field:nth-of-type(2) {
+  position: absolute;
+  top: calc(413 * var(--u));
+  width: calc(538 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-field label {
+  display: block;
+  height: calc(32 * var(--u));
+  color: #050b24;
+  font-size: calc(20 * var(--u));
+  font-weight: 600;
+}
+
+.fx.fx-signin .fx-auth-input {
+  height: calc(50 * var(--u));
+  gap: calc(23 * var(--u));
+  padding: 0 calc(18 * var(--u));
+  border: calc(2 * var(--u)) solid #cdd6e8;
+}
+
+.fx.fx-signin .fx-auth-input input {
+  font-size: calc(20 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-input button {
+  display: flex;
+  color: #34436f;
+}
+
+.fx.fx-signin .fx-auth-error {
+  top: calc(537 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-form > .fx-auth-button {
+  position: absolute;
+  left: calc(82 * var(--u));
+  top: calc(560 * var(--u));
+  width: calc(538 * var(--u));
+  height: calc(57 * var(--u));
+  font-size: calc(24 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-divider {
+  position: absolute;
+  left: calc(82 * var(--u));
+  top: calc(637 * var(--u));
+  display: flex;
+  width: calc(538 * var(--u));
+  align-items: center;
+  gap: calc(30 * var(--u));
+  margin: 0;
+  color: #34436f;
+  font-size: calc(18 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-divider::before,
+.fx.fx-signin .fx-auth-divider::after {
+  content: '';
+  flex: 1;
+  border-top: calc(2 * var(--u)) solid #d5dcea;
+}
+
+.fx.fx-signin .fx-auth-card > .fx-auth-button-outline {
+  position: absolute;
+  left: calc(82 * var(--u));
+  top: calc(678 * var(--u));
+  width: calc(538 * var(--u));
+  height: calc(55 * var(--u));
+  min-height: 0;
+  gap: calc(18 * var(--u));
+  border: calc(2 * var(--u)) solid #cdd6e8;
+  background: #fff;
+  color: #04145c;
+  font-size: calc(22 * var(--u));
+}
+
+.fx.fx-signin .fx-auth-button-outline img {
+  width: calc(36 * var(--u));
+  mix-blend-mode: multiply;
+}
+
+.fx.fx-signin .fx-auth-switch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(758 * var(--u));
+  color: #34436f;
+  font-size: calc(21 * var(--u));
+}

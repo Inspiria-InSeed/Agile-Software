@@ -1,5 +1,11 @@
 // Seeded team/student data and async helpers keep team workflows isolated from page rendering.
+import { INSTITUTIONAL_EMAIL_DOMAIN } from '../config/appConfig'
 import type { ApiResult, Team, TeamMember } from '../types'
+
+export const TEAM_STATUS_LABELS = {
+  free: 'Free',
+  occupied: 'Occupied',
+} as const
 
 const studentNames = [
   'Ananya Roy', 'Priya Das', 'Soham Kundu', 'Kavya Sen', 'Rishi Paul',
@@ -14,7 +20,7 @@ const members: TeamMember[] = studentNames.map((name, index) => {
   return {
     id: `student-${index + 1}`,
     name,
-    email: `${first}.${last}@inspiria.edu.in`,
+    email: `${first}.${last}@${INSTITUTIONAL_EMAIL_DOMAIN}`,
     avatar: name.split(' ').map((part) => part[0]).join(''),
     joinedAt: '21 Dec 2026',
   }
@@ -25,10 +31,10 @@ function membersForRange(start: number, end: number, leaderId?: string) {
 }
 
 let teams: Team[] = [
-  { id: 'team-alpha', name: 'Team Alpha', status: 'Occupied', members: membersForRange(0, 5, 'student-1') },
-  { id: 'team-beta', name: 'Team Beta', status: 'Occupied', members: membersForRange(5, 9, 'student-6') },
-  { id: 'team-gamma', name: 'Team Gamma', status: 'Free', members: membersForRange(9, 14) },
-  { id: 'team-delta', name: 'Team Delta', status: 'Free', members: membersForRange(14, 17) },
+  { id: 'team-alpha', name: 'Team Alpha', status: TEAM_STATUS_LABELS.occupied, members: membersForRange(0, 5, 'student-1') },
+  { id: 'team-beta', name: 'Team Beta', status: TEAM_STATUS_LABELS.occupied, members: membersForRange(5, 9, 'student-6') },
+  { id: 'team-gamma', name: 'Team Gamma', status: TEAM_STATUS_LABELS.free, members: membersForRange(9, 14) },
+  { id: 'team-delta', name: 'Team Delta', status: TEAM_STATUS_LABELS.free, members: membersForRange(14, 17) },
 ]
 
 let assignedProjectTeamId: string | null = 'team-alpha'
@@ -67,10 +73,10 @@ export async function assignProjectTeam(teamId: string | null): Promise<ApiResul
     const nextTeam = teamId ? teams.find((team) => team.id === teamId) : null
     if (teamId && !nextTeam) return { data: null, error: 'The selected team was not found.' }
     if (assignedProjectTeamId && assignedProjectTeamId !== teamId) {
-      teams = teams.map((team) => team.id === assignedProjectTeamId ? { ...team, status: 'Free' } : team)
+      teams = teams.map((team) => team.id === assignedProjectTeamId ? { ...team, status: TEAM_STATUS_LABELS.free } : team)
     }
     if (nextTeam) {
-      teams = teams.map((team) => team.id === nextTeam.id ? { ...team, status: 'Occupied' } : team)
+      teams = teams.map((team) => team.id === nextTeam.id ? { ...team, status: TEAM_STATUS_LABELS.occupied } : team)
     }
     assignedProjectTeamId = teamId
     const assignedTeam = teamId ? teams.find((team) => team.id === teamId) ?? null : null
@@ -85,7 +91,7 @@ export async function createTeam(name: string, selected: TeamMember[]): Promise<
     const team: Team = {
       id: crypto.randomUUID(),
       name: name.trim(),
-      status: 'Free',
+      status: TEAM_STATUS_LABELS.free,
       members: Array.from(new Map(selected.map((member) => [member.id, member])).values()),
     }
     teams = [...teams, team]
