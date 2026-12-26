@@ -6,6 +6,9 @@
  */
 
 import 'dotenv/config';
+import { resolve } from 'node:path';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { mountDemoFrontend } from './demo-frontend';
 import cookieParser from 'cookie-parser';
 import {
   DocumentBuilder,
@@ -27,7 +30,10 @@ import { getTrustedDemoProxies } from './config/demo-proxy.config';
 async function bootstrap() {
   const registrationEnabled = isRegistrationEnabled();
   const loginEnabled = isLoginEnabled();
-  const app = await NestFactory.create(AppModule.forRoot());
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot());
+  if (isPublicDemoEnabled() && process.env.SERVE_AGILE_FRONTEND === 'true') {
+    mountDemoFrontend(app, resolve(__dirname, '../../../frontend/Agile-software/dist'));
+  }
   app.setGlobalPrefix('api');
   const trustedProxies = getTrustedDemoProxies();
   if (trustedProxies.length) {

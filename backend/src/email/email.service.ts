@@ -1,24 +1,22 @@
-/**
- * FILE GUIDE
- * Creates the SMTP mail transport, verifies its connection and sends registration OTP
- * email. The registration services decide when a code may be sent.
- */
-
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import nodemailer from 'nodemailer';
 import { getEmailConfig } from '../config/email.config';
+import { createBrevoTransport } from './brevo';
 
-@Injectable()
-export class EmailService {
-  private readonly config = getEmailConfig();
-  private readonly transporter = nodemailer.createTransport({
-    host: this.config.host,
-    port: this.config.port,
-    secure: this.config.secure,
-    requireTLS: !this.config.secure,
+function createTransport() {
+  const provider = process.env.EMAIL_PROVIDER ?? 'smtp';
+  if (provider === 'brevo') return createBrevoTransport(process.env);
+  if (provider !== 'smtp') throw new Error('Unknown EMAIL_PROVIDER');
+
+  const config = getEmailConfig();
+  const transporter = nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    requireTLS: !config.secure,
     auth: {
-      user: this.config.user,
-      pass: this.config.pass,
+      user: config.user,
+      pass: config.pass,
     },
     tls: {
       rejectUnauthorized: true,
@@ -29,41 +27,46 @@ export class EmailService {
     socketTimeout: 30000,
   });
 
-  // Check the SMTP transport connection.
+  return {
+    async verify() {
+      await transporter.verify();
+    },
+    async send(to: string, subject: string, text: string) {
+      const result = await transporter.sendMail({ from: config.from, to, subject, text });
+      if (result.accepted.length !== 1 || result.rejected.length > 0) {
+        throw new Error('Recipient was not accepted');
+      }
+    },
+  };
+}
+
+@Injectable()
+export class EmailService {
+  private readonly transport = createTransport();
+
   async verifyConnection(): Promise<void> {
     try {
-      await this.transporter.verify();
-    }
-    catch {
+      await this.transport.verify();
+    } catch {
       throw new ServiceUnavailableException('Email service connection failed');
     }
   }
 
-  // Send the supplied verification code through the configured email transport.
   async sendRegistrationOtp(email: string, otp: string): Promise<void> {
     try {
-      const result = await this.transporter.sendMail({
-        from: this.config.from,
-        to: email,
-        subject: 'iNSEED Agile - Email Verification',
-        text: [
-          'Welcome to iNSEED Agile.',
-          '',
-          `Your email verification code is: ${otp}`,
-          '',
-          'This code expires in 10 minutes.',
-          'Do not share this code with anyone.',
-          '',
-          'If you did not request registration, ignore this email.',
-          '',
-          'iNSEED Agile Team',
-        ].join('\n'),
-      });
-      if (result.accepted.length !== 1 || result.rejected.length > 0) {
-        throw new Error('Recipient was not accepted');
-      }
-    }
-    catch {
+      await this.transport.send(email, 'iNSEED Agile - Email Verification', [
+        'Welcome to iNSEED Agile.',
+        '',
+        `Your email verification code is: ${otp}`,
+        '',
+        'This code expires in 10 minutes.',
+        'Do not share this code with anyone.',
+        '',
+        'If you did not request registration, ignore this email.',
+        '',
+        'iNSEED Agile Team',
+      ].join('\n'));
+    } catch {
       throw new ServiceUnavailableException('Unable to send verification email');
     }
   }
