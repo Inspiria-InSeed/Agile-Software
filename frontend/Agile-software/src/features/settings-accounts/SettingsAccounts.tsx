@@ -62,7 +62,7 @@ export default function SettingsAccounts() {
   }
   return <div className="feature-page">
     <div className="page-heading"><h1>Settings</h1></div>
-    <div className="settings-tabs"><button className={`settings-tab${tab === 'profile' ? ' active' : ''}`} onClick={() => setTab('profile')}>Profile</button><button className={`settings-tab${tab === 'accounts' ? ' active' : ''}`} onClick={() => setTab('accounts')}>Account management</button></div>
+    <div className="settings-tabs"><button aria-pressed={tab === 'profile'} className={`settings-tab${tab === 'profile' ? ' active' : ''}`} onClick={() => setTab('profile')}>Profile</button><button aria-pressed={tab === 'accounts'} className={`settings-tab${tab === 'accounts' ? ' active' : ''}`} onClick={() => setTab('accounts')}>Account management</button></div>
     {tab === 'profile' ? <section className="panel-card"><h2>{me?.name}</h2><p>{me?.email}</p><p>{me?.globalRole ? label(me.globalRole) : ''} · {me?.status ? label(me.status) : ''}</p><GoogleLink/></section> : <section className="panel-card">
       <div className="panel-heading"><h2>Account management</h2><button className="button button-primary" onClick={() => setCreating(true)}><Plus size={17}/> Create account</button></div>
       <div className="table-toolbar"><SearchInput id="account-search" value={query} onChange={(value) => { setQuery(value); setPage(1) }} placeholder="Search by name or email…"/>
@@ -70,10 +70,31 @@ export default function SettingsAccounts() {
         <select className="text-input" aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="PENDING">Pending</option><option value="SUSPENDED">Suspended</option></select>
       </div>
       <RequestState {...accounts} retry={accounts.reload}/>
-      {accounts.data && <><div className="table-scroll"><table className="data-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>{shown.slice((currentPage - 1) * 20, currentPage * 20).map((account) => <tr key={account.id}><td><span className="account-name"><span className="avatar avatar-small">{initial(account.name)}</span><strong>{account.name}</strong></span></td><td>{account.email}</td><td>{label(account.globalRole)}</td><td><span className={`status-pill ${account.status === 'ACTIVE' ? 'status-active' : 'status-suspended'}`}>{label(account.status)}</span></td><td>{account.id !== me?.id && <ActionMenu label={`Actions for ${account.name}`} actions={[
-        { label: account.status === 'ACTIVE' ? 'Suspend account' : 'Activate account', onSelect: () => { setError(''); setChange({ account, status: account.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE' }) } },
-        { label: account.globalRole === 'TEACHER' ? 'Change to student' : 'Change to teacher', onSelect: () => { setError(''); setChange({ account, role: account.globalRole === 'TEACHER' ? 'STUDENT' : 'TEACHER' }) } },
-      ]}/>}</td></tr>)}</tbody></table>{!shown.length && <p className="empty-state">No accounts found.</p>}</div>
+      {accounts.data && <><div className="table-scroll">
+        <table className="data-table accounts-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Name</th>
+              <th scope="col" role="columnheader">Email</th>
+              <th scope="col" role="columnheader">Role</th>
+              <th scope="col" role="columnheader">Status</th>
+              <th scope="col" role="columnheader">Actions</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">{shown.slice((currentPage - 1) * 20, currentPage * 20).map((account) =>
+            <tr role="row" key={account.id}>
+              <td role="cell"><span className="account-name"><span className="avatar avatar-small">{initial(account.name)}</span><strong>{account.name}</strong></span></td>
+              <td role="cell" data-label="Email">{account.email}</td>
+              <td role="cell" data-label="Role">{label(account.globalRole)}</td>
+              <td role="cell" data-label="Status"><span className={`status-pill ${account.status === 'ACTIVE' ? 'status-active' : account.status === 'SUSPENDED' ? 'status-suspended' : ''}`}>{label(account.status)}</span></td>
+              <td role="cell">{account.id !== me?.id && <ActionMenu label={`Actions for ${account.name}`} actions={[
+              { label: account.status === 'ACTIVE' ? 'Suspend account' : 'Activate account', onSelect: () => { setError(''); setChange({ account, status: account.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE' }) } },
+              { label: account.globalRole === 'TEACHER' ? 'Change to student' : 'Change to teacher', onSelect: () => { setError(''); setChange({ account, role: account.globalRole === 'TEACHER' ? 'STUDENT' : 'TEACHER' }) } },
+              ]}/>}</td>
+            </tr>)}
+          </tbody>
+        </table>
+      {!shown.length && <p className="empty-state">No accounts found.</p>}</div>
       <footer className="pagination"><span>{shown.length} accounts · Page {currentPage} of {pages}</span><div><button className="button button-secondary" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button><button className="button button-secondary" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>Next</button></div></footer></>}
     </section>}
     {creating && <CreateAccountModal onClose={() => setCreating(false)} onSave={() => { setCreating(false); accounts.reload() }}/>}

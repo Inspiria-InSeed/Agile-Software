@@ -12,7 +12,7 @@ export default function SearchInput({ value, onChange, placeholder, id }: Props)
   return (
     <label className="search-field" htmlFor={id}>
       <Search size={17} aria-hidden="true" />
-      <input id={id} type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
+      <input id={id} type="search" aria-label={placeholder} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
     </label>
   )
 }

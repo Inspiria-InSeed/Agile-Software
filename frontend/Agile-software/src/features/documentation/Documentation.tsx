@@ -42,7 +42,7 @@ function AddDocumentationModal({ project, onClose, onAdd }: { project: Project; 
         <span className="upload-icon"><Upload size={24}/></span><strong>Drag and drop files here</strong>
         <button className="inline-button browse-files" type="button" disabled={busy} onClick={() => input.current?.click()}>Browse files</button>
         <small>PDF, DOCX, XLSX, PPTX, TXT · up to five files, 10 MB each</small>
-        <input ref={input} className="visually-hidden" type="file" multiple accept=".pdf,.docx,.xlsx,.pptx,.txt" disabled={busy} aria-label="Browse files to upload" onChange={(e) => { queue(e.target.files); e.target.value = '' }}/>
+        <input ref={input} hidden type="file" multiple accept=".pdf,.docx,.xlsx,.pptx,.txt" disabled={busy} aria-label="Browse files to upload" onChange={(e) => { queue(e.target.files); e.target.value = '' }}/>
       </div>
       <div className="queued-files">{files.map((file) => <div className="queued-file" key={`${file.name}:${file.size}:${file.lastModified}`}><FileText size={20}/><span><strong>{file.name}</strong><small>{fileSize(file.size)}</small></span><button type="button" className="icon-button" disabled={busy} aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((item) => item !== file))}><X size={17}/></button></div>)}</div>
       {error && <p className="inline-error" role="alert">{error}</p>}
@@ -73,12 +73,31 @@ export default function Documentation({ project, onChange }: { project: Project;
   }
   const shown = documents.data?.filter((doc) => doc.filename.toLowerCase().includes(query.toLowerCase())) ?? []
   return <div className="feature-page">
-    <div className="page-heading"><h1>Documentation</h1>{!project.archivedAt && <button className="button button-primary" onClick={() => setAdding(true)}><Plus size={17}/> Add documentation</button>}</div>
+    <div className="page-heading"><h2>Documentation</h2>{!project.archivedAt && <button className="button button-primary" onClick={() => setAdding(true)}><Plus size={17}/> Add documentation</button>}</div>
     <RequestState {...documents} retry={documents.reload}/>
     {error && <p className="inline-error" role="alert">{error}</p>}
     {documents.data && <section className="panel-card">
       <SearchInput id="docs-search" value={query} onChange={setQuery} placeholder="Search documents…"/>
-      <div className="table-scroll"><table className="data-table"><thead><tr><th>Document</th><th>Added by</th><th>Date added</th><th>Size</th></tr></thead><tbody>{shown.map((document) => <tr key={document.id}><td><span className="doc-title"><FileText size={19}/><button className="document-link" disabled={Boolean(downloading)} onClick={() => void download(document)}>{downloading === document.id ? 'Downloading…' : document.filename}</button></span></td><td>{document.uploader?.name ?? 'Unknown'}</td><td>{date(document.createdAt)}</td><td>{fileSize(document.sizeBytes)}</td></tr>)}</tbody></table>{!shown.length && <p className="empty-state">No documents found.</p>}</div>
+      <div className="table-scroll">
+        <table className="data-table documents-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Document</th>
+              <th scope="col" role="columnheader">Added by</th>
+              <th scope="col" role="columnheader">Date added</th>
+              <th scope="col" role="columnheader">Size</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">{shown.map((document) =>
+            <tr role="row" key={document.id}>
+              <td role="cell"><span className="doc-title"><FileText size={19}/><button className="document-link" disabled={Boolean(downloading)} onClick={() => void download(document)}>{downloading === document.id ? 'Downloading…' : document.filename}</button></span></td>
+              <td role="cell" data-label="Added by">{document.uploader?.name ?? 'Unknown'}</td>
+              <td role="cell" data-label="Date added">{date(document.createdAt)}</td>
+              <td role="cell" data-label="Size">{fileSize(document.sizeBytes)}</td>
+            </tr>)}
+          </tbody>
+        </table>
+      {!shown.length && <p className="empty-state">No documents found.</p>}</div>
     </section>}
     {adding && <AddDocumentationModal project={project} onClose={() => setAdding(false)} onAdd={() => { setAdding(false); documents.reload(); onChange() }}/>}
   </div>

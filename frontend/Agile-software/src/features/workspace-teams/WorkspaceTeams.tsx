@@ -13,7 +13,7 @@ function StudentPicker({ selected, onChange }: { selected: string[]; onChange: (
   const filter = (account: Account) => `${account.name} ${account.email}`.toLowerCase().includes(query.toLowerCase())
   return <div>
     <div className="panel-heading"><strong>Select students</strong><span className="muted">{selected.length} selected</span></div>
-    <SearchInput id="student-search" value={query} onChange={setQuery} placeholder="Search by name or institutional email…"/>
+    <SearchInput id="student-search" value={query} onChange={setQuery} placeholder="Search by name or email…"/>
     <RequestState {...students} retry={students.reload}/>
     {students.data && <div className="member-picker">{students.data.filter(filter).map((student) => <label className="student-check" key={student.id}>
       <input type="checkbox" checked={selected.includes(student.id)} disabled={!selected.includes(student.id) && selected.length >= 100} onChange={(e) => onChange(e.target.checked ? [...selected, student.id] : selected.filter((id) => id !== student.id))}/>
@@ -49,7 +49,7 @@ export function TeamCreateModal({ project, onClose, onSuccess }: { project?: Pro
   }
   return <Modal title={project ? 'Assign team' : 'Create team'} subtitle={project ? `${project.title} (${project.key})` : undefined} labelledBy="create-team" onClose={onClose} busy={busy}>
     <form className="modal-body" onSubmit={(e) => void submit(e)}>
-      {project && <div className="settings-tabs">{(['assign', 'create'] as const).map((item) => <button key={item} type="button" disabled={busy} className={`settings-tab${tab === item ? ' active' : ''}`} onClick={() => { setTab(item); setError('') }}>{item === 'assign' ? 'Assign team' : 'Create team'}</button>)}</div>}
+      {project && <div className="settings-tabs">{(['assign', 'create'] as const).map((item) => <button key={item} aria-pressed={tab === item} type="button" disabled={busy} className={`settings-tab${tab === item ? ' active' : ''}`} onClick={() => { setTab(item); setError('') }}>{item === 'assign' ? 'Assign team' : 'Create team'}</button>)}</div>}
       {tab === 'assign' ? <div><h3>Available teams</h3><RequestState {...teams} retry={teams.reload}/>
         {free.map((team) => <label className="available-team" key={team.id}><input type="radio" name="team" value={team.id} checked={teamId === team.id} onChange={() => setTeamId(team.id)}/><span><strong>{team.name}</strong><small>{team.memberCount} members · No project assigned</small></span><span className="status-pill status-active">Free</span></label>)}
         {teams.data && !free.length && <p className="empty-state">No free teams. Create a new team instead.</p>}
@@ -100,10 +100,31 @@ export function TeamDetails({ teamId, onChange, readOnly = false }: { teamId: st
   return <><RequestState {...resource} retry={resource.reload}/>
     {team && <section className="panel-card">
       <div className="panel-heading"><div><h2>{team.name}</h2><p className="muted">{team.memberCount} members · {label(team.availability)} · Leader: {team.leader?.name ?? 'Not appointed'}</p>{team.activeProject && <Link className="document-link" to={`/teacher/project/${team.activeProject.id}`}>{team.activeProject.title}</Link>}</div>{!readOnly && <button className="button button-primary" type="button" onClick={() => setAdding(true)}><Plus size={17}/> Add members</button>}</div>
-      <div className="table-scroll"><table className="data-table"><thead><tr><th>Member</th><th>Role</th><th>Status</th><th>Joined on</th>{!readOnly && <th>Actions</th>}</tr></thead><tbody>{team.members.map((member) => <tr key={member.id}><td><span className="account-name"><span className="avatar avatar-small">{initial(member.user.name)}</span>{member.user.name}</span></td><td>{member.role === 'LEADER' ? 'Team Leader' : 'Member'}</td><td>{label(member.user.status)}</td><td>{date(member.joinedAt)}</td>{!readOnly && <td className="member-actions">
-        {member.role !== 'LEADER' && member.user.status === 'ACTIVE' && <button className="button button-secondary" onClick={() => { setError(''); setConfirm({ id: member.userId, name: member.user.name, action: 'leader' }) }}>Appoint leader</button>}
-        <button className="button button-secondary danger-text" onClick={() => { setError(''); setConfirm({ id: member.userId, name: member.user.name, action: 'remove' }) }}>Remove</button>
-      </td>}</tr>)}</tbody></table>{!team.members.length && <p className="empty-state">No members yet.</p>}</div>
+      <div className="table-scroll">
+        <table className="data-table members-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Member</th>
+              <th scope="col" role="columnheader">Role</th>
+              <th scope="col" role="columnheader">Status</th>
+              <th scope="col" role="columnheader">Joined on</th>{!readOnly &&
+              <th scope="col" role="columnheader">Actions</th>}
+            </tr>
+          </thead>
+          <tbody role="rowgroup">{team.members.map((member) =>
+            <tr role="row" key={member.id}>
+              <td role="cell"><span className="account-name"><span className="avatar avatar-small">{initial(member.user.name)}</span>{member.user.name}</span></td>
+              <td role="cell" data-label="Role">{member.role === 'LEADER' ? 'Team Leader' : 'Member'}</td>
+              <td role="cell" data-label="Status">{label(member.user.status)}</td>
+              <td role="cell" data-label="Joined on">{date(member.joinedAt)}</td>{!readOnly &&
+              <td role="cell" className="member-actions">
+              {member.role !== 'LEADER' && member.user.status === 'ACTIVE' && <button className="button button-secondary" onClick={() => { setError(''); setConfirm({ id: member.userId, name: member.user.name, action: 'leader' }) }}>Appoint leader</button>}
+              <button className="button button-secondary danger-text" onClick={() => { setError(''); setConfirm({ id: member.userId, name: member.user.name, action: 'remove' }) }}>Remove</button>
+              </td>}
+            </tr>)}
+          </tbody>
+        </table>
+      {!team.members.length && <p className="empty-state">No members yet.</p>}</div>
       {adding && <AddMembers team={team} onClose={() => setAdding(false)} onSave={() => { setAdding(false); changed() }}/>}
       {confirm && <Modal title={confirm.action === 'remove' ? 'Remove member' : 'Appoint Team Leader'} labelledBy="confirm-team-action" onClose={() => setConfirm(null)} busy={busy}><div className="modal-body">
         <p>{confirm.action === 'remove' ? `Remove ${confirm.name} from this team? Their account will not be deleted.` : `Appoint ${confirm.name} as Team Leader? This replaces the existing leader, if any.`}</p>
@@ -117,7 +138,7 @@ export function TeamDetails({ teamId, onChange, readOnly = false }: { teamId: st
 export default function WorkspaceTeams({ project, onChange }: { project: Project; onChange: () => void }) {
   const [assigning, setAssigning] = useState(false)
   return <div className="feature-page">
-    <div className="page-heading"><h1>Team</h1></div>
+    <div className="page-heading"><h2>Team</h2></div>
     {project.owningTeamId ? <TeamDetails teamId={project.owningTeamId} readOnly={Boolean(project.archivedAt)} onChange={onChange}/> : <section className="panel-card team-empty"><Users size={58}/><h2>No team has been assigned to this project yet.</h2>{!project.archivedAt && <button className="button button-primary" onClick={() => setAssigning(true)}>Assign team</button>}</section>}
     {assigning && <TeamCreateModal project={project} onClose={() => setAssigning(false)} onSuccess={() => { setAssigning(false); onChange() }}/>}
   </div>

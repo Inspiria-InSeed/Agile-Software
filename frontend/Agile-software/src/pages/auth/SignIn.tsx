@@ -64,10 +64,10 @@ export default function SignIn() {
   }
 
   return (
-    <div className="fx fx-signin">
+    <main className="fx fx-signin">
       <div className="fx-auth-card">
 
-        <img className="fx-auth-art" src={art} alt="" />
+        <img className="fx-auth-art" width={324} height={184} src={art} alt="" />
 
         <h1>Welcome Back</h1>
 
@@ -89,6 +89,7 @@ export default function SignIn() {
 
               <input
                 id="email"
+                autoComplete="username"
                 type="email"
                 placeholder="Enter your email"
                 value={email}
@@ -105,6 +106,7 @@ export default function SignIn() {
 
               <input
                 id="password"
+                autoComplete="current-password"
                 type={show ? 'text' : 'password'}
                 placeholder="Enter your password"
                 value={password}
@@ -124,7 +126,7 @@ export default function SignIn() {
           </div>
 
           {error && (
-            <div className="fx-auth-error">{error}</div>
+            <div role="alert" className="fx-auth-error">{error}</div>
           )}
 
           <button
@@ -146,6 +148,6 @@ export default function SignIn() {
         </p>
 
       </div>
-    </div>
+    </main>
   )
 }

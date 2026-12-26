@@ -40,6 +40,7 @@ export default function GoogleSignIn({ onCredential, disabled = false, linking =
   useEffect(() => {
     if (!clientId) return
     let active = true
+    let observer: ResizeObserver | undefined
     void loadGoogle().then((identity) => {
       if (!active || !container.current) return
       identity.initialize({
@@ -47,10 +48,22 @@ export default function GoogleSignIn({ onCredential, disabled = false, linking =
         auto_select: false,
         callback: ({ credential }) => { if (active && !blocked.current && credential) callback.current(credential) },
       })
-      container.current.replaceChildren()
-      identity.renderButton(container.current, { theme: 'outline', size: 'large', text: linking ? 'continue_with' : 'signin_with', width: 280 })
+      const host = container.current
+      let previousWidth = 0
+      function render() {
+        const width = Math.min(280, host.clientWidth)
+        if (!active || width <= 0 || width === previousWidth) return
+        previousWidth = width
+        host.replaceChildren()
+        identity.renderButton(host, {
+          theme: 'outline', size: 'large', text: linking ? 'continue_with' : 'signin_with', width,
+        })
+      }
+      observer = new ResizeObserver(render)
+      observer.observe(host)
+      render()
     }).catch(() => { if (active) setError('Google sign-in could not load. You can still use your password.') })
-    return () => { active = false }
+    return () => { active = false; observer?.disconnect() }
   }, [linking])
   if (!clientId) return null
   return <div className="google-auth-option">

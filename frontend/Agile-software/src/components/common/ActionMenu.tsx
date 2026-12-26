@@ -1,4 +1,3 @@
-// Reusable row menu closes on outside interaction and dispatches the selected action.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 
@@ -8,38 +7,65 @@ interface Props {
 }
 
 export default function ActionMenu({ label, actions }: Props) {
-  const menuId = useId()
-  const rootRef = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const [above, setAbove] = useState(false)
+
   useEffect(() => {
-    const closeOtherMenus = (event: Event) => {
-      if (event instanceof CustomEvent && event.detail !== menuId) setOpen(false)
+    if (!open) return
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false)
     }
-    const closeOnOutsideClick = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
-    }
-    window.addEventListener('agile-action-menu-open', closeOtherMenus)
-    document.addEventListener('pointerdown', closeOnOutsideClick)
-    return () => {
-      window.removeEventListener('agile-action-menu-open', closeOtherMenus)
-      document.removeEventListener('pointerdown', closeOnOutsideClick)
-    }
-  }, [menuId])
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
 
   function toggle() {
-    if (!open) window.dispatchEvent(new CustomEvent('agile-action-menu-open', { detail: menuId }))
-    setOpen((value) => !value)
+    const rect = trigger.current?.getBoundingClientRect()
+    if (rect) setAbove(window.innerHeight - rect.bottom < 124 && rect.top > 180)
+    setOpen(!open)
   }
 
   return (
-    <div className="action-menu" ref={rootRef}>
-      <button type="button" className="icon-button" aria-label={label} aria-expanded={open} aria-haspopup="menu" onClick={toggle}>
+    <div
+      ref={root}
+      className="action-menu"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+      onKeyDown={(event) => {
+        if (open && event.key === 'Escape') {
+          setOpen(false)
+          trigger.current?.focus()
+        }
+      }}
+    >
+      <button
+        type="button"
+        ref={trigger}
+        className="icon-button"
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={toggle}
+      >
         <MoreHorizontal size={20} />
       </button>
       {open && (
-        <div className="action-menu-popover" role="menu">
+        <div id={id} className={above ? 'action-menu-popover above' : 'action-menu-popover'}>
           {actions.map((action) => (
-            <button type="button" role="menuitem" className={action.danger ? 'danger-text' : ''} key={action.label} onClick={() => { setOpen(false); action.onSelect() }}>
+            <button
+              type="button"
+              className={action.danger ? 'danger-text' : ''}
+              key={action.label}
+              onClick={() => {
+                trigger.current?.focus()
+                setOpen(false)
+                action.onSelect()
+              }}
+            >
               {action.icon}{action.label}
             </button>
           ))}

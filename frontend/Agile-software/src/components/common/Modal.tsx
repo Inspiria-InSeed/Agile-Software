@@ -19,7 +19,7 @@ export default function Modal({ title, onClose, children, labelledBy, subtitle, 
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !working.current) close.current()
       if (event.key !== 'Tab' || !current) return
-      const controls = Array.from(current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]'))
+      const controls = Array.from(current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled):not([type=hidden]):not([hidden]), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]'))
         .filter((element) => element.getClientRects().length > 0)
       const first = controls[0], last = controls.at(-1)
       if (!first || !last) { event.preventDefault(); current.focus(); return }

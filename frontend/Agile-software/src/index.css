@@ -1,17 +1,64 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
 :root {
-  font-family: 'Inter', system-ui, Arial, sans-serif;
-  color: #0b1b4d;
+  font-family: Inter, system-ui, sans-serif;
+  line-height: 1.5;
+  color: #101941;
+  background: #fff;
+  --ink: #101941;
+  --navy: #082963;
+  --blue: #0745ce;
+  --blue-hover: #073aa6;
+  --gold: #f5b700;
+  --muted: #536580;
+  --line: #d6e0ef;
+  --soft: #f0f5fc;
+  --danger: #ad2435;
+  --radius: 10px;
+  --focus: #1459df;
+  --control: 42px;
 }
 
-* {
-  box-sizing: border-box;
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, h3, p, dl, dd { margin: 0; }
+body, #root { min-height: 100vh; min-height: 100svh; }
+body { overflow-wrap: anywhere; }
+html { scroll-padding-top: 78px; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; }
+h1 { font-size: clamp(1.55rem, 1.1rem + 1vw, 2.1rem); letter-spacing: -.035em; }
+h2 { font-size: clamp(1.125rem, 1rem + .35vw, 1.375rem); letter-spacing: -.022em; }
+h3 { font-size: 1rem; }
+small { font-size: .8125rem; }
+a { color: inherit; text-decoration: none; }
+svg { flex: none; }
+img { display: block; max-width: 100%; height: auto; }
+button, input, textarea, select {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  accent-color: var(--blue);
 }
-
-body {
-  margin: 0;
-  min-height: 100vh;
+button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  overflow-wrap: inherit;
 }
+button:disabled { opacity: .55; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+:where(a, button) { transition: color .15s ease, background-color .15s ease, border-color .15s ease; }
+:where(button, input, a, textarea, select) { scroll-margin-block: 12px; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.google-auth-option { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.google-auth-option > div { width: 100%; min-width: 0; min-height: 40px; }
+.google-auth-option [role="alert"] { color: var(--danger); }
 
-#root {
-  width: 100%;
+@media (pointer: coarse), (max-width: 48rem) {
+  :root { --control: 44px; }
+  input, textarea, select { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }

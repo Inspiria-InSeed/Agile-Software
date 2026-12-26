@@ -90,7 +90,7 @@ export default function Register() {
   }
 
   return (
-    <div className="fx fx-register">
+    <main className="fx fx-register">
       <div className="fx-auth-card">
 
         <h1>Create your account</h1>
@@ -112,6 +112,7 @@ export default function Register() {
 
               <input
                 id="name"
+                autoComplete="name"
                 type="text"
                 placeholder="Enter your full name"
                 value={name}
@@ -128,6 +129,7 @@ export default function Register() {
 
               <input
                 id="email"
+                autoComplete="email"
                 type="email"
                 placeholder="yourname@inspiria.edu.in"
                 value={email}
@@ -150,6 +152,7 @@ export default function Register() {
 
               <input
                 id="password"
+                autoComplete="new-password"
                 type={show ? 'text' : 'password'}
                 placeholder="Create a password"
                 value={password}
@@ -179,6 +182,7 @@ export default function Register() {
 
               <input
                 id="confirm"
+                autoComplete="new-password"
                 type={showConfirm ? 'text' : 'password'}
                 placeholder="Confirm your password"
                 value={confirm}
@@ -200,7 +204,7 @@ export default function Register() {
           </div>
 
           {error && (
-            <div className="fx-auth-error">{error}</div>
+            <div role="alert" className="fx-auth-error">{error}</div>
           )}
 
           <button
@@ -222,6 +226,6 @@ export default function Register() {
         </p>
 
       </div>
-    </div>
+    </main>
   )
 }

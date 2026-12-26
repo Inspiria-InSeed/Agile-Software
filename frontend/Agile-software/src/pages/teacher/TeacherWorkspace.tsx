@@ -59,7 +59,24 @@ export default function TeacherWorkspace() {
         <section className="panel-card">
           <h2>All projects</h2>
           <div className="table-toolbar"><SearchInput id="project-search" value={query} onChange={setQuery} placeholder="Search projects…"/><select aria-label="Filter by team" className="text-input" value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}><option value="">All teams</option><option value="unassigned">Unassigned</option>{data.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
-          <div className="table-scroll"><table className="data-table"><thead><tr><th>Project name</th><th>Created on</th><th>Assigned team</th></tr></thead><tbody>{filtered.map((p) => <tr key={p.id}><td><Link className="project-row-link" to={`/teacher/project/${p.id}`}><span className="project-code">{p.key}</span>{p.title}</Link>{p.archivedAt && <small> Archived</small>}</td><td>{date(p.createdAt)}</td><td>{p.owningTeam?.name ?? 'Unassigned'}</td></tr>)}</tbody></table>{!filtered.length && <p className="empty-state">No projects found.</p>}</div>
+          <div className="table-scroll">
+            <table className="data-table projects-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">Project name</th>
+                  <th scope="col" role="columnheader">Created on</th>
+                  <th scope="col" role="columnheader">Assigned team</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">{filtered.map((p) =>
+                <tr role="row" key={p.id}>
+                  <td role="cell"><Link className="project-row-link" to={`/teacher/project/${p.id}`}><span className="project-code">{p.key}</span>{p.title}</Link>{p.archivedAt && <small> Archived</small>}</td>
+                  <td role="cell" data-label="Created on">{date(p.createdAt)}</td>
+                  <td role="cell" data-label="Assigned team">{p.owningTeam?.name ?? 'Unassigned'}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          {!filtered.length && <p className="empty-state">No projects found.</p>}</div>
         </section>
         <section className="panel-card"><div className="panel-heading"><h2>Teams</h2><Link className="document-link" to="/teacher/teams">View teams</Link></div>
           <p className="muted">{data.teams.filter((t) => t.availability === 'FREE').length} free · {data.teams.filter((t) => t.availability === 'OCCUPIED').length} occupied</p>

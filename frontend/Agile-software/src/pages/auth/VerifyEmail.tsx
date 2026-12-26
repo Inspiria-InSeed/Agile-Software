@@ -175,11 +175,13 @@ export default function VerifyEmail() {
   }
 
   return (
-    <div className="fx fx-verify">
+    <main className="fx fx-verify">
       <div className="fx-auth-card">
 
         <img
           className="fx-auth-art"
+          width={295}
+          height={206}
           src={art}
           alt=""
         />
@@ -225,7 +227,7 @@ export default function VerifyEmail() {
           </div>
 
           {error && (
-            <div className="fx-auth-error">{error}</div>
+            <div role="alert" className="fx-auth-error">{error}</div>
           )}
 
           {message && (
@@ -274,6 +276,6 @@ export default function VerifyEmail() {
         </Link>
 
       </div>
-    </div>
+    </main>
   )
 }
