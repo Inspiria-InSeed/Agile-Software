@@ -4,8 +4,8 @@ services:
     runtime: node
     plan: free
     region: virginia
-    branch: development
-    autoDeployTrigger: 'off'
+    branch: main
+    autoDeployTrigger: commit
     buildCommand: >-
       cd frontend/Agile-software &&
       npm ci --include=dev &&
