@@ -1,3 +1,11 @@
+/**
+ * TEST GUIDE
+ * Automated tests for auth rate limit.service. Covered suites: AuthRateLimitService;
+ * Configuration; IP rate limiting; Password login rate limiting. Arrange inputs/mocks,
+ * execute the behavior and assert the expected result. These tests document the existing
+ * contract; they do not change the application.
+ */
+
 
 import {
   ServiceUnavailableException,

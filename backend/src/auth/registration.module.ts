@@ -1,3 +1,8 @@
+/**
+ * FILE GUIDE
+ * Wires registration controllers, services, email delivery, rate limiting and database
+ * dependencies together.
+ */
 
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -28,4 +33,5 @@ import { RegistrationRateLimitGuard } from './registration-rate-limit.guard';
     RegistrationService,
   ],
 })
-export class RegistrationModule {}
+export class RegistrationModule {
+}

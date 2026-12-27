@@ -1,3 +1,9 @@
+/**
+ * FILE GUIDE
+ * One-time Teacher provisioning. Hashes the password, takes a transaction-scoped advisory
+ * lock, refuses an existing Teacher and creates the initial ACTIVE Teacher.
+ */
+
 import { Injectable } from '@nestjs/common';
 import argon2 from 'argon2';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -10,8 +16,11 @@ interface BootstrapTeacherInput {
 
 @Injectable()
 export class TeacherBootstrapService {
-  constructor(private readonly prisma: PrismaService) {}
 
+  constructor(private readonly prisma: PrismaService) { }
+
+  // Hash the supplied password and serialize the initial-account creation to prevent
+  // duplicate bootstrap Teachers.
   async bootstrap(input: BootstrapTeacherInput): Promise<void> {
     // Hash the password using Argon2id.
     const passwordHash = await argon2.hash(input.password);

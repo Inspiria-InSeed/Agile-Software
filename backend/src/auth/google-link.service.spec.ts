@@ -1,3 +1,11 @@
+/**
+ * TEST GUIDE
+ * Automated tests for google link.service. Covered suites: GoogleLinkService; Successful
+ * account linking; Access token validation; Google identity verification. Arrange
+ * inputs/mocks, execute the behavior and assert the expected result. These tests document
+ * the existing contract; they do not change the application.
+ */
+
 
 import {
   UnauthorizedException,
@@ -187,7 +195,7 @@ describe('GoogleLinkService', () => {
 
     now = new Date(
       Math.floor(Date.now() / 1000) *
-        1000,
+      1000,
     );
 
     jwtService = new JwtService();

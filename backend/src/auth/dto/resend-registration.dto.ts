@@ -1,3 +1,8 @@
+/**
+ * FILE GUIDE
+ * Input contract for resending an OTP: the client identifies a pending registration by its
+ * UUID.
+ */
 
 import {
   IsString,

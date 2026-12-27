@@ -1,3 +1,8 @@
+/**
+ * FILE GUIDE
+ * Registration input contract. Validates name, institutional email, password constraints
+ * and confirmation. A valid DTO is not yet proof of email ownership.
+ */
 
 import { Transform } from 'class-transformer';
 import {
@@ -20,17 +25,13 @@ import { ApiProperty } from '@nestjs/swagger';
   name: 'passwordsMatch',
   async: false,
 })
-class PasswordsMatchConstraint
-  implements ValidatorConstraintInterface
-{
+class PasswordsMatchConstraint implements ValidatorConstraintInterface {
+
   validate(value: unknown, args: ValidationArguments): boolean {
     const object = args.object as ManualRegisterDto;
-
-    return (
-      typeof value === 'string' &&
+    return (typeof value === 'string' &&
       typeof object.password === 'string' &&
-      value === object.password
-    );
+      value === object.password);
   }
 
   defaultMessage(): string {
@@ -45,24 +46,23 @@ export class ManualRegisterDto {
     minLength: 1,
     maxLength: 100,
   })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Transform(({ value }: {
+    value: unknown;
+  }) => typeof value === 'string' ? value.trim() : value)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   name!: string;
-
   @ApiProperty({
     description: 'Inspiria institutional email address',
     example: 'student@inspiria.edu.in',
     maxLength: 254,
   })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string'
+  @Transform(({ value }: {
+    value: unknown;
+  }) => typeof value === 'string'
       ? value.trim().toLowerCase()
-      : value,
-  )
+      : value)
   @IsString()
   @IsNotEmpty()
   @IsEmail()
@@ -71,7 +71,6 @@ export class ManualRegisterDto {
     message: 'Only Inspiria institutional emails are allowed',
   })
   email!: string;
-
   @ApiProperty({
     description: 'Account password',
     minLength: 12,
@@ -83,7 +82,6 @@ export class ManualRegisterDto {
   @IsNotEmpty()
   @Length(12, 128)
   password!: string;
-
   @ApiProperty({
     description: 'Confirmation of account password',
     minLength: 12,

@@ -1,0 +1,67 @@
+services:
+  - type: web
+    name: inseed-agile-demo
+    runtime: node
+    plan: free
+    region: virginia
+    branch: development
+    autoDeployTrigger: 'off'
+    buildCommand: >-
+      cd frontend/Agile-software &&
+      npm ci --include=dev &&
+      npm run build &&
+      cd ../../backend &&
+      npm ci --include=dev &&
+      npm run build
+    startCommand: >-
+      cd backend &&
+      export CORS_ORIGINS="${RENDER_EXTERNAL_URL:?Missing Render URL}" &&
+      exec node dist/src/main.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.x"
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_DEMO_ENABLED
+        value: "true"
+      - key: SERVE_AGILE_FRONTEND
+        value: "true"
+      - key: LOGIN_ENABLED
+        value: "true"
+      - key: REGISTRATION_ENABLED
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      # Four distinct 64-character hex keys. Use the same registration
+      # secrets as other instances that share this demo database.
+      - key: JWT_SECRET
+        sync: false
+      - key: AUTH_RATE_LIMIT_SECRET
+        sync: false
+      - key: REGISTRATION_OTP_SECRET
+        sync: false
+      - key: REGISTRATION_RATE_LIMIT_SECRET
+        sync: false
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: GOOGLE_ALLOWED_DOMAIN
+        value: inspiria.edu.in
+      - key: STORAGE_PROVIDER
+        value: supabase
+      - key: STORAGE_FORCE_PATH_STYLE
+        value: "true"
+      - key: STORAGE_BUCKET
+        sync: false
+      - key: STORAGE_REGION
+        sync: false
+      - key: STORAGE_ENDPOINT
+        sync: false
+      - key: STORAGE_ACCESS_KEY
+        sync: false
+      - key: STORAGE_SECRET_KEY
+        sync: false

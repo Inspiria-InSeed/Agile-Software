@@ -1,0 +1,133 @@
+/* Size the card around the fields so errors, the keyboard and text zoom can reflow it. */
+.fx {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: clamp(12px, 3vw, 40px);
+  text-align: center;
+  color: #34436f;
+  background: #f4f7fe url('../../assets/auth/bg.jpg') center / 100% 100% no-repeat;
+}
+.fx-auth-card {
+  width: min(100%, 39rem);
+  padding: clamp(24px, 4vh, 44px) clamp(18px, 6vw, 68px);
+  background: #fff;
+  border-radius: clamp(18px, 3vw, 28px);
+  box-shadow: 0 12px 38px rgb(26 61 138 / 12%), 0 2px 8px rgb(26 61 138 / 5%);
+}
+.fx-auth-art {
+  margin: 0 auto 14px;
+  width: min(66%, 30svh, 270px);
+  aspect-ratio: 324 / 184;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.fx-verify .fx-auth-art { aspect-ratio: 295 / 206; width: min(58%, 28svh, 238px); }
+.fx h1 { color: #04145c; font-size: clamp(1.6rem, 1.2rem + 1.5vw, 2.375rem); }
+.fx-auth-subtitle { margin: 7px auto 0; font-size: clamp(1rem, .9rem + .35vw, 1.2rem); text-wrap: pretty; }
+.fx-auth-subtitle strong { color: var(--navy); font-weight: 600; }
+.fx form { display: grid; gap: 18px; margin-top: 24px; grid-template-columns: minmax(0, 1fr); }
+.fx-auth-field { text-align: left; }
+.fx label { display: block; margin-bottom: 6px; color: #081436; font-weight: 600; }
+.fx-auth-input {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1.5px solid #bac9e3;
+  border-radius: var(--radius);
+}
+.fx-auth-input svg, .fx-auth-button svg { width: 20px; height: 20px; }
+.fx-auth-input input {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  color: var(--ink);
+  padding: 10px 0;
+}
+.fx-auth-input input:focus { outline: none; }
+.fx-auth-input:focus-within, .fx-otp-box:focus {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px rgb(20 89 223 / 15%);
+}
+.fx input::placeholder { color: #596a88; }
+.fx-auth-input button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline: -8px -10px;
+  border-radius: 7px;
+}
+.fx-auth-input button:focus-visible { outline-offset: -3px; }
+.fx-auth-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 6px;
+  font-size: .875rem;
+  color: var(--muted);
+}
+.fx-auth-hint svg { margin-top: 3px; color: var(--blue); }
+.fx-auth-error { color: var(--danger); font-size: .9375rem; text-align: left; }
+.fx-auth-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 10px;
+  min-height: 52px;
+  border-radius: var(--radius);
+  background: #0344b0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: white;
+  white-space: nowrap;
+}
+.fx-auth-button:hover:not(:disabled) { background: var(--blue-hover); }
+.fx-auth-switch, .fx .google-auth-option { margin-top: 20px; }
+.fx .google-auth-option { width: min(100%, 280px); margin-inline: auto; }
+.fx a, .fx-auth-link { color: #0742be; font-weight: 600; }
+.fx-auth-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fx-otp-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(5px, 1.6vw, 14px); }
+.fx-otp-box {
+  width: 100%;
+  padding: 0;
+  height: clamp(46px, 12vw, 64px);
+  border-radius: var(--radius);
+  border: 2px solid #c3cfe5;
+  background: #fff;
+  color: var(--navy);
+  font-size: clamp(1.3rem, 4vw, 1.75rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums slashed-zero;
+  text-align: center;
+}
+.fx-auth-timer, .fx-back { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.fx-auth-timer strong { color: var(--blue); font-variant-numeric: tabular-nums; }
+.fx hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0 12px; }
+.fx-back { min-height: 44px; }
+.fx-back svg { width: 20px; }
+@media (max-height: 46rem) {
+  .fx { padding-block: 14px; }
+  .fx-auth-card { padding-block: 22px; }
+  .fx form { margin-top: 16px; gap: 14px; }
+  .fx-auth-art, .fx-verify .fx-auth-art { width: min(48%, 24svh); }
+}
+@media (max-width: 32rem) {
+  .fx { background-size: cover; }
+  .fx-auth-input { gap: 9px; padding-inline: 11px; }
+  .fx-auth-hint { font-size: .8125rem; }
+  .fx-auth-switch { font-size: .9375rem; }
+  .fx-auth-button { font-size: 1rem; gap: 8px; }
+  .fx-auth-art { width: min(76%, 228px); }
+}
+@media (max-width: 23rem) {
+  .fx-auth-input > svg { display: none; }
+}

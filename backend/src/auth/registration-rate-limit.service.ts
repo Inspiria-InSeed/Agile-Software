@@ -1,3 +1,9 @@
+/**
+ * FILE GUIDE
+ * Enforces email OTP send cooldowns, rolling send limits and IP limits using database
+ * records and transaction locks. Uses the database clock for consistent timing.
+ */
+
 
 import {
   Injectable,
@@ -9,7 +15,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '../generated/prisma/client';
 
 export const EMAIL_SEND_LIMIT = 5;
+
 export const EMAIL_SEND_WINDOW_MS = 3_600_000;
+
 export const EMAIL_SEND_COOLDOWN_MS = 60_000;
 
 @Injectable()
@@ -52,6 +60,7 @@ export class RegistrationRateLimitService {
     this.ipLimit = limit;
   }
 
+  // Derive an HMAC identifier for rate-limit tracking.
   private makeKey(
     scope: string,
     value: string,
@@ -61,6 +70,7 @@ export class RegistrationRateLimitService {
       .digest('hex');
   }
 
+  // Take a transaction-level lock for the rate-limit identifier.
   private async lockKey(
     tx: Prisma.TransactionClient,
     keyHash: string,
@@ -79,6 +89,7 @@ export class RegistrationRateLimitService {
     `;
   }
 
+  // Read the database clock.
   async now(
     tx: Prisma.TransactionClient,
   ): Promise<Date> {
@@ -91,6 +102,7 @@ export class RegistrationRateLimitService {
     return rows[0].now;
   }
 
+  // Serialize operations for one email address.
   async lockEmail(
     tx: Prisma.TransactionClient,
     email: string,
@@ -105,6 +117,7 @@ export class RegistrationRateLimitService {
     return keyHash;
   }
 
+  // Read the relevant send history for the time window.
   private async readWindow(
     tx: Prisma.TransactionClient,
     keyHash: string,
@@ -142,6 +155,7 @@ export class RegistrationRateLimitService {
     });
   }
 
+  // Enforce email cooldown and rolling-hour quota, then reserve a send.
   async reserveEmail(
     tx: Prisma.TransactionClient,
     keyHash: string,
@@ -169,8 +183,8 @@ export class RegistrationRateLimitService {
     if (
       lastEvent &&
       issuedAt.getTime() -
-        lastEvent.occurredAt.getTime() <
-        EMAIL_SEND_COOLDOWN_MS
+      lastEvent.occurredAt.getTime() <
+      EMAIL_SEND_COOLDOWN_MS
     ) {
       throw new HttpException(
         'Please wait before requesting another verification code',
@@ -195,6 +209,7 @@ export class RegistrationRateLimitService {
     };
   }
 
+  // Reserve an IP-based registration attempt.
   async reserveIp(ip: string): Promise<void> {
     const keyHash = this.makeKey(
       'registration-ip:v1',

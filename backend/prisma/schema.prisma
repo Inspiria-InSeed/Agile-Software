@@ -43,7 +43,7 @@ model User {
   authSessions            AuthSession[]
   auditLogs               AuditLog[]
   ledTeams                Team[]
-  teamMemberships         TeamMembership[]
+  teamMembership          TeamMembership?
   requestedProjectChanges ProjectChangeRequest[] @relation("ChangeRequester")
   decidedProjectChanges   ProjectChangeRequest[] @relation("ChangeDecider")
   assignedIssues          Issue[]
@@ -111,7 +111,7 @@ model Team {
 model TeamMembership {
   id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   teamId   String   @map("team_id") @db.Uuid
-  userId   String   @map("user_id") @db.Uuid
+  userId   String   @unique(map: "uq_team_memberships_user_id") @map("user_id") @db.Uuid
   role     String   @default("MEMBER")
   joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
 
@@ -120,7 +120,6 @@ model TeamMembership {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([teamId, userId], map: "uq_team_memberships_team_user")
-  @@index([userId], map: "idx_team_memberships_user_id")
   @@map("team_memberships")
 }
 
@@ -135,7 +134,7 @@ model Project {
   title        String
   description  String?
   type         String    @default("SCRUM")
-  owningTeamId String    @map("owning_team_id") @db.Uuid
+  owningTeamId String?    @map("owning_team_id") @db.Uuid
   startDate    DateTime? @map("start_date") @db.Date
   deadline     DateTime? @db.Date
   archivedAt   DateTime? @map("archived_at") @db.Timestamptz(6)
@@ -143,7 +142,7 @@ model Project {
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   // Prisma relation fields; these do not create additional database columns.
-  owningTeam      Team                   @relation(fields: [owningTeamId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  owningTeam      Team?                   @relation(fields: [owningTeamId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   changeRequests  ProjectChangeRequest[]
   issueCounter    ProjectIssueCounter?
   issues          Issue[]
@@ -207,6 +206,7 @@ model Issue {
   description  String?
   assigneeId   String?   @map("assignee_id") @db.Uuid
   parentEpicId String?   @map("parent_epic_id") @db.Uuid
+  parentStoryId String?  @map("parent_story_id") @db.Uuid
   fixVersionId String?   @map("fix_version_id") @db.Uuid
   storyPoints  Int?      @map("story_points")
   dueDate      DateTime? @map("due_date") @db.Date
@@ -221,6 +221,8 @@ model Issue {
   assignee             User?                 @relation(fields: [assigneeId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   parentEpic           Issue?                @relation("IssueHierarchy", fields: [parentEpicId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   childIssues          Issue[]               @relation("IssueHierarchy")
+  parentStory          Issue?                @relation("StoryTasks", fields: [parentStoryId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  storyTasks           Issue[]               @relation("StoryTasks")
   fixVersion           ProjectRelease?       @relation(fields: [fixVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_issues_fix_version")
   outgoingDependencies IssueDependency[]     @relation("DependencySource")
   incomingDependencies IssueDependency[]     @relation("DependencyTarget")
@@ -233,6 +235,7 @@ model Issue {
   @@index([projectId, status], map: "idx_issues_project_status")
   @@index([assigneeId], map: "idx_issues_assignee_id")
   @@index([parentEpicId], map: "idx_issues_parent_epic_id")
+  @@index([parentStoryId], map: "idx_issues_parent_story_id")
   @@index([fixVersionId], map: "idx_issues_fix_version_id")
   @@map("issues")
 }

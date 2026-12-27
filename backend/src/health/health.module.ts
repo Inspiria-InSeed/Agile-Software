@@ -1,3 +1,8 @@
+/**
+ * FILE GUIDE
+ * Registers the health controller and service with the database dependency.
+ */
+
 import { Module } from '@nestjs/common';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
@@ -6,4 +11,5 @@ import { HealthService } from './health.service';
   controllers: [HealthController],
   providers: [HealthService],
 })
-export class HealthModule {}
+export class HealthModule {
+}

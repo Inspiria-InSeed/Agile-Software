@@ -1,3 +1,10 @@
+/**
+ * TEST GUIDE
+ * Automated tests for auth rate limit.config. Covered suite: Authentication rate-limit
+ * configuration. Arrange inputs/mocks, execute the behavior and assert the expected result.
+ * These tests document the existing contract; they do not change the application.
+ */
+
 
 import {
   getAuthRateLimitConfig,

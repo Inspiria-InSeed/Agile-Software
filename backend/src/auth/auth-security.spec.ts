@@ -1,3 +1,11 @@
+/**
+ * TEST GUIDE
+ * Automated tests for auth security. Covered suites: Authentication security;
+ * Authentication IP guard; Password login protection; Google login protection. Arrange
+ * inputs/mocks, execute the behavior and assert the expected result. These tests document
+ * the existing contract; they do not change the application.
+ */
+
 
 import {
   ForbiddenException,
@@ -68,48 +76,48 @@ describe('Authentication security', () => {
 
   const passwordIdentity:
     VerifiedPasswordIdentity = {
-      userId,
-      email,
-      credentialFingerprint:
-        'a'.repeat(64),
-    };
+    userId,
+    email,
+    credentialFingerprint:
+      'a'.repeat(64),
+  };
 
   const googleIdentity:
     GoogleUserIdentity = {
-      googleSubject:
-        'google-user-123',
-      email,
-      name: 'Google Profile',
-    };
+    googleSubject:
+      'google-user-123',
+    email,
+    name: 'Google Profile',
+  };
 
   const accessIdentity:
     VerifiedAccessIdentity = {
-      userId,
-      sessionId,
-      issuedAt: 1000,
-      expiresAt: 1900,
-    };
+    userId,
+    sessionId,
+    issuedAt: 1000,
+    expiresAt: 1900,
+  };
 
   const sessionResult:
     CreatedLoginSession = {
-      response: {
-        accessToken:
-          'test-access-token',
-        tokenType: 'Bearer',
-        expiresIn: 900,
-        user: {
-          id: userId,
-          name: 'Test Student',
-          email,
-          globalRole: 'STUDENT',
-          status: 'ACTIVE',
-        },
+    response: {
+      accessToken:
+        'test-access-token',
+      tokenType: 'Bearer',
+      expiresIn: 900,
+      user: {
+        id: userId,
+        name: 'Test Student',
+        email,
+        globalRole: 'STUDENT',
+        status: 'ACTIVE',
       },
-      refreshToken:
-        'test-refresh-token',
-      refreshExpiresAt:
-        new Date(Date.now() + 604800000),
-    };
+    },
+    refreshToken:
+      'test-refresh-token',
+    refreshExpiresAt:
+      new Date(Date.now() + 604800000),
+  };
 
   const rateLimit = {
     reserveIp: jest.fn<

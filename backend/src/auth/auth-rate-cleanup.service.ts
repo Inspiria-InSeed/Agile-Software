@@ -1,8 +1,11 @@
+/**
+ * FILE GUIDE
+ * Deletes old authentication rate-limit events in bounded batches. Row locking with SKIP
+ * LOCKED avoids waiting on events already locked by another worker.
+ */
 
 import { Injectable } from '@nestjs/common';
-import {
-  PrismaService,
-} from '../prisma/prisma.service';
+import { PrismaService, } from '../prisma/prisma.service';
 import {
   AUTH_RATE_EVENT_RETENTION_MS,
   AUTH_RATE_CLEANUP_BATCH_SIZE,
@@ -10,17 +13,13 @@ import {
 
 @Injectable()
 export class AuthRateCleanupService {
-  constructor(
-    private readonly prisma: PrismaService,
-  ) {}
 
+  constructor(private readonly prisma: PrismaService) { }
+
+  // Delete one bounded batch of events older than the configured retention period.
   async cleanupExpiredEvents(): Promise<number> {
-    const retentionMs =
-      AUTH_RATE_EVENT_RETENTION_MS;
-
-    const batchSize =
-      AUTH_RATE_CLEANUP_BATCH_SIZE;
-
+    const retentionMs = AUTH_RATE_EVENT_RETENTION_MS;
+    const batchSize = AUTH_RATE_CLEANUP_BATCH_SIZE;
     return this.prisma.$executeRaw`
       WITH expired_events AS (
         SELECT "id"

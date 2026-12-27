@@ -1,0 +1,32 @@
+.tk { display: grid; grid-template-columns: 778px 477px; gap: 16px; margin: 0 -6px 0 -5px; padding-top: 28px; text-align: left; }
+.tk-left { height: 596px; padding-right: 20px; border-right: 1px solid #d5daea; }
+.tw.po .tk h2 { margin: 0; font-size: 38px; line-height: 1.1; }
+.tk-filters { display: flex; gap: 19px; margin: 27px 0 29px; }
+.tk-search, .tk-filters select { height: 48px; border: 1px solid #aebbe0; border-radius: 8px; background-color: #fff; color: #0b1550; font: inherit; font-size: 20px; }
+.tk-search { display: flex; align-items: center; gap: 14px; width: 340px; padding: 0 16px; }
+.tk-search input { flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; }
+.tk-search:focus-within { outline: 2px solid #0647f2; }
+.tk-filters select { width: 190px; padding: 0 12px; }
+
+.tk-table { border: 1px solid #c9d0e4; border-radius: 12px; overflow: hidden auto; max-height: 331px; }
+.tk-row { display: grid; grid-template-columns: 113px 298px 188px 1fr; align-items: center; min-height: 67px; padding-left: 20px; border-bottom: 1px solid #dde2ef; }
+.tk-row:last-child { border-bottom: 0; }
+.tk-th { min-height: 55px; background: #eef3fd; font-weight: 700; }
+.tk-row.selected { background: #dbe8fd; box-shadow: inset 5px 0 #0647f2; }
+.tk-row button, .tk-item button { justify-self: start; padding: 0; border: 0; background: none; color: #0647f2; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.tk-item button { font-weight: 500; }
+
+.tk-badge { justify-self: start; min-width: 94px; padding: 3px 18px; border-radius: 8px; text-align: center; font-weight: 700; }
+.tk-badge.done { background: #d8edc4; color: #1d4a12; }
+.tk-badge.in-progress { background: #c9dcfc; color: #0647c2; }
+.tk-badge.to-do { background: #dfe2ec; color: #0b1550; }
+
+.tk-panel { position: relative; align-self: start; min-height: 587px; padding: 20px; border: 1px solid #c9d0e4; border-radius: 12px; }
+.tk-close { position: absolute; top: 18px; right: 18px; border: 0; background: none; color: #0b1550; cursor: pointer; }
+.tk-key { display: inline-block; padding: 2px 15px; border-radius: 8px; background: #dbe8fd; color: #0642ad; font-weight: 700; }
+.tw.po .tk h3 { margin: 14px 0 12px; font-size: 32px; line-height: 1.15; }
+.tk-panel > .tk-badge { display: inline-block; margin-bottom: 8px; }
+.tk-item { display: flex; gap: 26px; padding: 12px 0; border-bottom: 1px solid #dde2ef; font-size: 19px; line-height: 1.3; }
+.tk-item:last-child { border-bottom: 0; }
+.tk-item svg { flex: none; }
+.tk-item b { display: block; }

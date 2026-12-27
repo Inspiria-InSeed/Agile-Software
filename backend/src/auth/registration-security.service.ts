@@ -1,3 +1,9 @@
+/**
+ * FILE GUIDE
+ * Password hashing and OTP utilities. Argon2id protects passwords; a keyed HMAC protects
+ * the short OTP; constant-time comparison verifies it without storing plaintext codes.
+ */
+
 
 import { Injectable } from '@nestjs/common';
 import {
@@ -14,18 +20,21 @@ export const REGISTRATION_OTP_EXPIRY_SECONDS = 600;
 export class RegistrationSecurityService {
   private readonly otpKey = getRegistrationOtpKey();
 
+  // Hash the plaintext password with Argon2id before storing it.
   hashPassword(password: string): Promise<string> {
     return argon2.hash(password, {
       type: argon2.argon2id,
     });
   }
 
+  // Generate an unpredictable six-digit decimal code, retaining leading zeros.
   generateOtp(): string {
     return randomInt(0, 1_000_000)
       .toString()
       .padStart(6, '0');
   }
 
+  // Compute a keyed digest bound to this registration ID and OTP.
   hashOtp(
     registrationId: string,
     otp: string,
@@ -45,6 +54,7 @@ export class RegistrationSecurityService {
       .digest('hex');
   }
 
+  // Compare the submitted code digest with the stored digest in constant time.
   verifyOtp(
     registrationId: string,
     otp: string,
@@ -73,15 +83,17 @@ export class RegistrationSecurityService {
     );
   }
 
+  // Compute the challenge expiry from its issue time.
   getOtpExpiresAt(
     issuedAt: Date = new Date(),
   ): Date {
     return new Date(
       issuedAt.getTime() +
-        REGISTRATION_OTP_EXPIRY_SECONDS * 1000,
+      REGISTRATION_OTP_EXPIRY_SECONDS * 1000,
     );
   }
 
+  // Check whether the challenge expiry has been reached.
   isOtpExpired(
     expiresAt: Date,
     now: Date = new Date(),
@@ -89,6 +101,7 @@ export class RegistrationSecurityService {
     return now.getTime() >= expiresAt.getTime();
   }
 
+  // Require exactly six decimal digits.
   private isValidOtp(otp: string): boolean {
     return (
       typeof otp === 'string' &&
