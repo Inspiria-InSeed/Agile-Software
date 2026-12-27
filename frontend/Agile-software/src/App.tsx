@@ -1,5 +1,6 @@
 // Maps public URLs to isolated page modules; each feature page owns its own error boundary.
 import { Navigate, Route, Routes } from 'react-router-dom'
+
 import SignIn from './pages/auth/SignIn'
 import Register from './pages/auth/Register'
 import VerifyEmail from './pages/auth/VerifyEmail'

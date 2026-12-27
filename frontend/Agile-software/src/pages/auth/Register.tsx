@@ -12,6 +12,7 @@ import {
   User,
 } from 'lucide-react'
 
+import google from '../../assets/auth/google.png'
 import { apiRequest } from '../../api/client'
 import { INSTITUTIONAL_EMAIL_DOMAIN } from '../../config/appConfig'
 import './design.css'
@@ -92,7 +93,7 @@ export default function Register() {
   }
 
   return (
-    <main className="fx fx-register">
+    <div className="fx fx-register">
       <div className="fx-auth-card">
 
         <h1>Create your account</h1>
@@ -114,7 +115,6 @@ export default function Register() {
 
               <input
                 id="name"
-                autoComplete="name"
                 type="text"
                 placeholder="Enter your full name"
                 value={name}
@@ -131,7 +131,6 @@ export default function Register() {
 
               <input
                 id="email"
-                autoComplete="email"
                 type="email"
                 placeholder={`yourname@${INSTITUTIONAL_EMAIL_DOMAIN}`}
                 value={email}
@@ -154,7 +153,6 @@ export default function Register() {
 
               <input
                 id="password"
-                autoComplete="new-password"
                 type={show ? 'text' : 'password'}
                 placeholder="Create a password"
                 value={password}
@@ -184,7 +182,6 @@ export default function Register() {
 
               <input
                 id="confirm"
-                autoComplete="new-password"
                 type={showConfirm ? 'text' : 'password'}
                 placeholder="Confirm your password"
                 value={confirm}
@@ -206,7 +203,7 @@ export default function Register() {
           </div>
 
           {error && (
-            <div role="alert" className="fx-auth-error">{error}</div>
+            <div className="fx-auth-error">{error}</div>
           )}
 
           <button
@@ -240,6 +237,6 @@ export default function Register() {
         </p>
 
       </div>
-    </main>
+    </div>
   )
 }

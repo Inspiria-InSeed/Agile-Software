@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
 
 import art from '../../assets/auth/signin-art.png'
@@ -13,7 +13,7 @@ export default function SignIn() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
-  const [error, setError] = useState<string>(location.state?.logoutError ?? '')
+  const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   async function submitCredentials(
@@ -50,7 +50,7 @@ export default function SignIn() {
   }
 
   return (
-    <main className="fx fx-signin">
+    <div className="fx fx-signin">
       <div className="fx-auth-card">
         <img className="fx-auth-art" src={art} alt="" />
         <h1>Welcome Back</h1>
@@ -131,6 +131,6 @@ export default function SignIn() {
           Don&apos;t have an account? <Link to="/register">Create account</Link>
         </p>
       </div>
-    </main>
+    </div>
   )
 }
