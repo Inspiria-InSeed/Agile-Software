@@ -242,6 +242,41 @@ export class IssuesService {
     return this.getTask(actorId, projectId, taskId);
   }
   
+  async claimTask(actorId: string, projectId: string, taskId: string) {
+    await this.prisma.$transaction(
+      async (tx) => {
+        // Atomic: only an unassigned TODO task of this project can be claimed.
+        // If two people click at once, only one update matches.
+        const { count } = await tx.issue.updateMany({
+          where: {
+            id: taskId,
+            projectId,
+            type: 'TASK',
+            archivedAt: null,
+            assigneeId: null,
+            status: 'TODO',
+          },
+          data: { assigneeId: actorId },
+        });
+        if (count === 0) {
+          throw new ConflictException('Task is no longer available');
+        }
+
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: 'TASK_CLAIMED',
+            targetType: 'TASK',
+            targetId: taskId,
+            metadata: { projectId },
+          },
+        });
+      },
+      { isolationLevel: 'ReadCommitted', maxWait: 10000, timeout: 10000 },
+    );
+    return this.getTask(actorId, projectId, taskId);
+  }
+
   private async getProjectKey(userId: string, projectId: string) {
     const visibility = await this.scope.projectReadFilter(userId);
     const project = await this.prisma.project.findFirst({

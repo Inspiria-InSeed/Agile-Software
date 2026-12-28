@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -111,5 +113,19 @@ export class IssuesController {
     @Body() dto: UpdateTaskStatusDto,
   ) {
     return this.issues.updateTaskStatus(req.user.userId, projectId, taskId, dto);
+  }
+  
+  @Post('tasks/:taskId/claim')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('task:claim', { param: 'taskId' })
+  @ApiOperation({
+    summary: 'Claim an available task (Team Leader or student in the team)',
+  })
+  claimTask(
+    @Req() req: AuthenticatedRequest,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Param('taskId', new ParseUUIDPipe()) taskId: string,
+  ) {
+    return this.issues.claimTask(req.user.userId, projectId, taskId);
   }
 }
