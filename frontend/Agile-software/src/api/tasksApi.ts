@@ -10,6 +10,7 @@ export const TASK_STATUS_LABELS = {
 } as const
 
 export const SPRINT_STATUS_LABELS = {
+  planned: 'Planned',
   active: 'Active',
   completed: 'Completed',
 } as const
@@ -142,10 +143,78 @@ export async function completeSprint(sprintId: string): Promise<ApiResult<Sprint
   })
 }
 
+export async function createSprint(projectId: string, input: { name: string; goal: string; startsAt: string; endsAt: string }): Promise<ApiResult<Sprint>> {
+  return withBoard((board) => {
+    if (board.sprints.some((sprint) => sprint.projectId === projectId && sprint.status === SPRINT_STATUS_LABELS.planned)) {
+      throw new Error('Start or complete the planned sprint before creating another.')
+    }
+    const startDate = new Date(`${input.startsAt}T00:00:00`)
+    const endDate = new Date(`${input.endsAt}T00:00:00`)
+    if (!input.name.trim()) throw new Error('A sprint name is required.')
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      throw new Error('Enter valid sprint start and end dates.')
+    }
+    if (endDate < startDate) {
+      throw new Error('The sprint end date must be on or after its start date.')
+    }
+    const projectSprints = board.sprints.filter((sprint) => sprint.projectId === projectId)
+    const number = projectSprints.reduce((highest, sprint) => Math.max(highest, sprint.number), 0) + 1
+    const sprint: Sprint = {
+      id: crypto.randomUUID(),
+      projectId,
+      number,
+      name: input.name.trim(),
+      status: SPRINT_STATUS_LABELS.planned,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      goal: input.goal.trim(),
+    }
+    board.sprints = [...board.sprints, sprint]
+    saveBoard(board)
+    return sprint
+  })
+}
+
+export async function startSprint(sprintId: string, selectedTaskIds: string[]): Promise<ApiResult<Sprint>> {
+  return withBoard((board) => {
+    if (board.sprints.some((sprint) => sprint.status === SPRINT_STATUS_LABELS.active)) {
+      throw new Error('Complete the active sprint before starting another.')
+    }
+    const sprint = board.sprints.find((item) => item.id === sprintId && item.status === SPRINT_STATUS_LABELS.planned)
+    if (!sprint) throw new Error('The planned sprint could not be found.')
+    const selected = new Set(selectedTaskIds)
+    board.tasks = board.tasks.map((task) => {
+      if (task.sprintId === sprintId) return { ...task, sprintId: selected.has(task.id) ? sprintId : null }
+      return selected.has(task.id) && task.projectId === sprint.projectId ? { ...task, sprintId } : task
+    })
+    const active = { ...sprint, status: SPRINT_STATUS_LABELS.active }
+    board.sprints = board.sprints.map((item) => item.id === sprintId ? active : item)
+    saveBoard(board)
+    return active
+  })
+}
+
+export async function completeSprintAndMoveTasks(sprintId: string, targetSprintId: string | null): Promise<ApiResult<Sprint>> {
+  return withBoard((board) => {
+    const sprint = board.sprints.find((item) => item.id === sprintId && item.status === SPRINT_STATUS_LABELS.active)
+    if (!sprint) throw new Error('The active sprint could not be found.')
+    if (targetSprintId && !board.sprints.some((item) => item.id === targetSprintId && item.projectId === sprint.projectId && item.status === SPRINT_STATUS_LABELS.planned)) {
+      throw new Error('The selected destination sprint is no longer available.')
+    }
+    const completed = { ...sprint, status: SPRINT_STATUS_LABELS.completed }
+    board.sprints = board.sprints.map((item) => item.id === sprintId ? completed : item)
+    board.tasks = board.tasks.map((task) => task.sprintId === sprintId && task.status !== TASK_STATUS_LABELS.complete
+      ? { ...task, sprintId: targetSprintId }
+      : task)
+    saveBoard(board)
+    return completed
+  })
+}
+
 export async function createNextSprint(projectId: string, goal: string): Promise<ApiResult<Sprint>> {
   return withBoard((board) => {
-    if (board.sprints.some((sprint) => sprint.projectId === projectId && sprint.status === SPRINT_STATUS_LABELS.active)) {
-      throw new Error('Complete the active sprint before creating another.')
+    if (board.sprints.some((sprint) => sprint.projectId === projectId && sprint.status === SPRINT_STATUS_LABELS.planned)) {
+      throw new Error('Start or complete the planned sprint before creating another.')
     }
     const projectSprints = board.sprints.filter((sprint) => sprint.projectId === projectId)
     const previous = projectSprints.reduce<Sprint | null>((latest, sprint) => !latest || sprint.number > latest.number ? sprint : latest, null)
@@ -159,7 +228,7 @@ export async function createNextSprint(projectId: string, goal: string): Promise
       projectId,
       number,
       name: `Sprint ${number}`,
-      status: SPRINT_STATUS_LABELS.active,
+      status: SPRINT_STATUS_LABELS.planned,
       startsAt: startDate.toISOString().slice(0, 10),
       endsAt: endDate.toISOString().slice(0, 10),
       goal: goal.trim(),

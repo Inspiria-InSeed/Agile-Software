@@ -72,15 +72,15 @@ function AccountManagementTable({ accounts, onUpdate, onError, onChangeRole }: {
   }
   return (
     <SectionErrorBoundary section="Account management table">
-      <div className="table-scroll">
-        <table className="data-table">
+      <div className="table-scroll" role="region" aria-label="Accounts" tabIndex={0}>
+        <table className="data-table account-data-table">
           <thead><tr><th>Name</th><th>Email address</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{accounts.map((account) => <tr key={account.id}>
-            <td><span className="account-name"><span className="avatar avatar-small">{account.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span><strong>{account.name}</strong></span></td>
-            <td>{account.email}</td>
-            <td><span className="role-label">{account.role}</span></td>
-            <td><span className={`status-pill ${account.status === ACCOUNT_STATUS_LABELS.active ? 'status-active' : 'status-suspended'}`}>{account.status}</span></td>
-            <td><SectionErrorBoundary section={`Actions for ${account.name}`}><ActionMenu label={`settings-account-actions-${account.id}`} actions={[
+            <td data-label="Name"><span className="account-name"><span className="avatar avatar-small">{account.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span><strong>{account.name}</strong></span></td>
+            <td data-label="Email address">{account.email}</td>
+            <td data-label="Role"><span className="role-label">{account.role}</span></td>
+            <td data-label="Status"><span className={`status-pill ${account.status === ACCOUNT_STATUS_LABELS.active ? 'status-active' : 'status-suspended'}`}>{account.status}</span></td>
+            <td data-label="Actions"><SectionErrorBoundary section={`Actions for ${account.name}`}><ActionMenu label={`settings-account-actions-${account.id}`} actions={[
               { label: account.status === ACCOUNT_STATUS_LABELS.active ? 'Suspend account' : 'Activate account', onSelect: () => void change(account, { status: account.status === ACCOUNT_STATUS_LABELS.active ? ACCOUNT_STATUS_LABELS.suspended : ACCOUNT_STATUS_LABELS.active }) },
               { label: 'Change account role', onSelect: () => onChangeRole(account) },
             ]} /></SectionErrorBoundary></td>

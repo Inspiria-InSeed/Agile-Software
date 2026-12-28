@@ -5,6 +5,7 @@ import SignIn from './pages/auth/SignIn'
 import Register from './pages/auth/Register'
 import VerifyEmail from './pages/auth/VerifyEmail'
 import WorkspacePage from './pages/WorkspacePage'
+import WorkspaceHomePage from './pages/WorkspaceHomePage'
 import TeamsPage from './pages/TeamsPage'
 import SettingsPage from './pages/SettingsPage'
 
@@ -26,7 +27,8 @@ export default function App() {
         element={<VerifyEmail />}
       />
 
-      <Route path="/workspace" element={<WorkspacePage />} />
+      <Route path="/workspace" element={<WorkspaceHomePage />} />
+      <Route path="/workspace/project" element={<WorkspacePage />} />
       <Route path="/teams" element={<TeamsPage />} />
       <Route path="/settings" element={<SettingsPage />} />
       <Route path="/teacher" element={<Navigate to="/workspace" replace />} />

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, CalendarDays, Check, CircleDot, FileText, UserRound, Users } from 'lucide-react'
 import { getDocuments } from '../api/docsApi'
-import { getTaskBoard, TASK_STATUS_LABELS } from '../api/tasksApi'
+import { getStories } from '../api/storiesApi'
+import { getTaskBoard, SPRINT_STATUS_LABELS, TASK_STATUS_LABELS } from '../api/tasksApi'
 import { getProjectTeamAssignment } from '../api/teamsApi'
 import { getWorkspaceContext } from '../api/workspaceApi'
 import AppShell from '../components/layout/AppShell'
@@ -13,7 +14,7 @@ import Documentation from '../features/documentation/Documentation'
 import Tasks from '../features/tasks/Tasks'
 import UserStories from '../features/user-stories/UserStories'
 import WorkspaceTeams from '../features/workspace-teams/WorkspaceTeams'
-import type { Documentation as DocumentationRecord, TaskItem, Team, WorkspaceContext } from '../types'
+import type { Documentation as DocumentationRecord, Sprint, TaskItem, Team, UserStory, WorkspaceContext } from '../types'
 
 type ProjectTab = 'Overview' | 'User stories' | 'Tasks' | 'Teams' | 'Documentation'
 
@@ -25,52 +26,64 @@ function tabFromQuery(value: string | null): ProjectTab {
   return 'Overview'
 }
 
-function ProjectOverview({ context, assignedTeam, tasks, documents, onOpenTasks }: {
+function ProjectOverview({ context, assignedTeam, tasks, stories, sprints, onOpenTasks }: {
   context: WorkspaceContext
   assignedTeam: Team | null
   tasks: TaskItem[]
-  documents: DocumentationRecord[]
+  stories: UserStory[]
+  sprints: Sprint[]
   onOpenTasks: () => void
 }) {
   const completeCount = tasks.filter((task) => task.status === TASK_STATUS_LABELS.complete).length
   const completionPercent = tasks.length ? Math.min(100, Math.round(completeCount / tasks.length * 100)) : 0
+  const todoCount = tasks.filter((task) => task.status === TASK_STATUS_LABELS.todo).length
+  const inProgressCount = tasks.filter((task) => task.status === TASK_STATUS_LABELS.inProgress).length
+  const activeSprint = sprints.find((sprint) => sprint.status === SPRINT_STATUS_LABELS.active) ?? null
+  const sprintTasks = activeSprint ? tasks.filter((task) => task.sprintId === activeSprint.id) : []
+  const sprintComplete = sprintTasks.filter((task) => task.status === TASK_STATUS_LABELS.complete).length
+  const sprintProgress = sprintTasks.length ? Math.round(sprintComplete / sprintTasks.length * 100) : 0
   return (
-    <div className="overview-grid">
+    <div className="project-overview">
       <SectionErrorBoundary section="Project summary">
-        <section className="panel-card project-summary">
-          <div className="panel-heading"><div><h2>Project summary</h2><p className="muted">A snapshot of the work in this project.</p></div><span className="summary-stat-icon blue"><CircleDot size={18} /></span></div>
-          <div className="summary-stats">
-            <div className="summary-stat"><span className="summary-stat-icon blue"><CircleDot size={18} /></span><span><small>Project status</small><strong>{context.project.status}</strong></span></div>
-            <div className="summary-stat"><span className="summary-stat-icon amber"><CalendarDays size={18} /></span><span><small>Created on</small><strong className="numeric-date">{new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${context.project.createdAt}T00:00:00`))}</strong></span></div>
-            <div className="summary-stat"><span className="summary-stat-icon lavender"><Users size={18} /></span><span><small>Assigned team</small><strong>{assignedTeam?.name ?? 'Unassigned'}</strong></span></div>
-          </div>
-          <div className="project-progress"><div><span>Project progress</span><strong>{completionPercent}%</strong></div><span className="progress-track"><i style={{ width: `${completionPercent}%` }} /></span></div>
+        {/* Project totals and progress are derived from loaded story/task records; empty states remain valid when APIs return no records. */}
+        <section className="project-overview-stats" aria-label="Project summary">
+          <div className="project-overview-stat"><span className="summary-stat-icon blue"><FileText size={18} /></span><span><strong>{stories.length}</strong><small>User stories</small></span></div>
+          <div className="project-overview-stat"><span className="summary-stat-icon amber"><Check size={18} /></span><span><strong>{tasks.length}</strong><small>Total tasks</small></span></div>
+          <div className="project-overview-stat"><span className="summary-stat-icon lavender"><CircleDot size={18} /></span><span><strong>{completionPercent}%</strong><small>Complete</small></span></div>
         </section>
       </SectionErrorBoundary>
 
       <SectionErrorBoundary section="Project activity">
-        <section className="panel-card activity-card">
-          <div className="panel-heading"><div><h2>Recent activity</h2><p className="muted">Latest updates from the workspace</p></div><ArrowUpRight size={18} /></div>
+        {/* Sprint card uses the selected active sprint and its tasks, keeping dates and progress synchronized with task updates. */}
+        <section className="panel-card project-sprint-card">
+          <div className="panel-heading"><div><h2>{activeSprint?.name ?? 'No active sprint'}</h2><p className="muted">{assignedTeam?.name ?? 'No team assigned'}</p></div>{activeSprint && <span className="sprint-state-badge active">{activeSprint.status}</span>}</div>
+          {activeSprint ? <>
+            <div className="project-sprint-dates"><CalendarDays size={15} />{new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${activeSprint.startsAt}T00:00:00`))} – {new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${activeSprint.endsAt}T00:00:00`))}</div>
+            <p className="project-sprint-goal">{activeSprint.goal || 'No sprint goal has been set.'}</p>
+            <div className="project-progress"><div><span>{sprintComplete} of {sprintTasks.length} tasks complete</span><strong>{sprintProgress}%</strong></div><span className="progress-track"><i style={{ width: `${sprintProgress}%` }} /></span></div>
+          </> : <p className="empty-state">Create a sprint from Tasks to plan project work.</p>}
+        </section>
+      </SectionErrorBoundary>
+
+      <SectionErrorBoundary section="Project task progress">
+        {/* The segmented bar visualizes status counts computed from the board, with a link to the full task experience. */}
+        <section className="panel-card project-status-card">
+          <div className="panel-heading"><div><h2>Project task progress</h2><p className="muted">Task status breakdown</p></div><button type="button" className="button button-secondary button-compact" onClick={onOpenTasks}>View tasks</button></div>
+          <div className="task-status-segments" role="img" aria-label={`${todoCount} to do, ${inProgressCount} in progress, ${completeCount} complete`}>
+            <span className="segment-todo" style={{ width: `${tasks.length ? todoCount / tasks.length * 100 : 0}%` }} />
+            <span className="segment-progress" style={{ width: `${tasks.length ? inProgressCount / tasks.length * 100 : 0}%` }} />
+            <span className="segment-complete" style={{ width: `${tasks.length ? completeCount / tasks.length * 100 : 0}%` }} />
+          </div>
+          <div className="task-status-legend"><span><i className="segment-todo" />To do <strong>{todoCount}</strong></span><span><i className="segment-progress" />In progress <strong>{inProgressCount}</strong></span><span><i className="segment-complete" />Done <strong>{completeCount}</strong></span></div>
+          {!tasks.length && <p className="empty-state">No project tasks have been created.</p>}
+        </section>
+      </SectionErrorBoundary>
+
+      <SectionErrorBoundary section="Project activity">
+        {/* Activity entries come from workspace context and form the second column beside the sprint/progress cards. */}
+        <section className="panel-card activity-card project-recent-activity">
+          <div className="panel-heading"><div><h2>Recent work updates</h2><p className="muted">Latest updates from the workspace</p></div><ArrowUpRight size={18} /></div>
           {context.activity.map((item) => <div className="activity-item" key={item.id}><span className={`activity-dot activity-dot-${item.tone}`} /><span><strong>{item.title}</strong><small>{item.description}</small></span><time>{item.dateLabel}</time></div>)}
-        </section>
-      </SectionErrorBoundary>
-
-      <SectionErrorBoundary section="Project tasks">
-        <section className="panel-card task-card">
-          <div className="panel-heading"><div><h2>Project tasks</h2><p className="muted">Keep your next steps in view.</p></div><button type="button" className="button button-secondary button-compact" onClick={onOpenTasks}>View tasks</button></div>
-          {tasks.slice(0, 3).map((task) => {
-            const assignee = assignedTeam?.members.find((member) => member.id === task.assigneeId)
-            return <div className="task-row" key={task.id}><span className={`task-check${task.status === TASK_STATUS_LABELS.complete ? '' : ' pending'}`}>{task.status === TASK_STATUS_LABELS.complete && <Check size={14} />}</span><span><strong>{task.title}</strong><small>{assignee?.name ?? 'Unassigned'}</small></span><span className="task-label">{task.status}</span></div>
-          })}
-          {!tasks.length && <p className="empty-state">No tasks have been created.</p>}
-        </section>
-      </SectionErrorBoundary>
-
-      <SectionErrorBoundary section="Project files">
-        <section className="panel-card quick-docs-card">
-          <div className="panel-heading"><div><h2>Project files</h2><p className="muted">Documentation attached to this project.</p></div><span className="doc-icon"><FileText size={17} /></span></div>
-          {documents.slice(0, 2).map((document) => <div className="quick-file" key={document.id}><span className="doc-icon"><FileText size={17} /></span><span><strong>{document.title}</strong><small>{document.uploadedAt}</small></span><ArrowUpRight size={16} /></div>)}
-          {!documents.length && <p className="empty-state">No project documents are available.</p>}
         </section>
       </SectionErrorBoundary>
     </div>
@@ -80,7 +93,7 @@ function ProjectOverview({ context, assignedTeam, tasks, documents, onOpenTasks 
 function ShareProjectModal({ context, onClose }: { context: WorkspaceContext; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
-  const projectUrl = `${window.location.origin}/workspace`
+  const projectUrl = `${window.location.origin}/workspace/project`
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(projectUrl)
@@ -111,6 +124,8 @@ export default function WorkspacePage() {
   const [context, setContext] = useState<WorkspaceContext | null>(null)
   const [assignedTeam, setAssignedTeam] = useState<Team | null>(null)
   const [tasks, setTasks] = useState<TaskItem[]>([])
+  const [sprints, setSprints] = useState<Sprint[]>([])
+  const [stories, setStories] = useState<UserStory[]>([])
   const [documents, setDocuments] = useState<DocumentationRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -141,8 +156,13 @@ export default function WorkspacePage() {
       if (teamResult.data) setAssignedTeam(teamResult.data.assignedTeam)
       if (documentResult.data) setDocuments(documentResult.data)
       const taskResult = await getTaskBoard(workspaceResult.data.project.id)
+      const storyResult = await getStories(workspaceResult.data.project.id)
       if (!active) return
       if (taskResult.data) setTasks(taskResult.data.tasks)
+      if (taskResult.data) setSprints(taskResult.data.sprints)
+      else setError(taskResult.error ?? 'Unable to load project tasks.')
+      if (storyResult.data) setStories(storyResult.data)
+      else setError((current) => current || 'Unable to load project stories.')
       setLoading(false)
     })
     return () => { active = false }
@@ -189,7 +209,7 @@ export default function WorkspacePage() {
           </nav>
 
           <div className="project-tab-content">
-            {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={tasks} documents={documents} onOpenTasks={() => changeTab('Tasks')} />}
+            {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={tasks} stories={stories} sprints={sprints} onOpenTasks={() => changeTab('Tasks')} />}
             {tab === 'User stories' && <UserStories project={context.project} />}
             {tab === 'Tasks' && <Tasks project={context.project} />}
             {tab === 'Teams' && <WorkspaceTeams projectTitle={context.project.title} projectCode={context.project.code} onAssignmentChange={setAssignedTeam} />}

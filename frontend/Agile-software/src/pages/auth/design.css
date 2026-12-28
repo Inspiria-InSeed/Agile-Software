@@ -721,3 +721,296 @@
   color: #34436f;
   font-size: calc(21 * var(--u));
 }
+
+/* Switch fixed-coordinate auth cards to natural document flow on phone-sized screens. */
+@media (max-width: 600px) {
+  .fx.fx-signin,
+  .fx.fx-register,
+  .fx.fx-verify {
+    display: grid;
+    min-height: 100vh;
+    min-height: 100svh;
+    width: 100%;
+    padding: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    align-content: start;
+    background: #f6f8fc;
+  }
+
+  .fx.fx-signin .fx-auth-card,
+  .fx.fx-register .fx-auth-card,
+  .fx.fx-verify .fx-auth-card {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    width: 100%;
+    max-width: 480px;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    padding: 24px 20px;
+    overflow: visible;
+    grid-template-columns: minmax(0, 1fr);
+    border: 1px solid #e4e9f2;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 12px 35px rgb(19 39 80 / 10%);
+    text-align: left;
+  }
+
+  .fx.fx-signin .fx-auth-card > *,
+  .fx.fx-register .fx-auth-card > *,
+  .fx.fx-verify .fx-auth-card > *,
+  .fx.fx-signin .fx-auth-form > *,
+  .fx.fx-register .fx-auth-form > *,
+  .fx.fx-verify form > * {
+    position: static;
+    inset: auto;
+    width: auto;
+    height: auto;
+    margin: 0;
+  }
+
+  .fx.fx-signin .fx-auth-card > h1,
+  .fx.fx-signin .fx-auth-card > .fx-auth-subtitle,
+  .fx.fx-signin .fx-auth-card > .fx-auth-divider,
+  .fx.fx-signin .fx-auth-card > .fx-auth-button-outline,
+  .fx.fx-signin .fx-auth-card > .fx-auth-switch,
+  .fx.fx-signin .fx-auth-form > .fx-auth-button {
+    position: static;
+    inset: auto;
+  }
+
+  .fx.fx-signin .fx-auth-card > form,
+  .fx.fx-register .fx-auth-card > form,
+  .fx.fx-verify .fx-auth-card > form {
+    position: static;
+    display: grid;
+    gap: 16px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .fx.fx-signin .fx-auth-art {
+    display: block;
+    width: min(112px, 35%);
+    max-height: 80px;
+    margin: 0 auto;
+    object-fit: contain;
+  }
+
+  .fx.fx-signin .fx-auth-card > h1,
+  .fx.fx-register h1,
+  .fx.fx-verify h1 {
+    color: #04145c;
+    font-size: clamp(23px, 7vw, 30px);
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  .fx.fx-signin .fx-auth-card > .fx-auth-subtitle,
+  .fx.fx-register .fx-auth-subtitle,
+  .fx.fx-verify .fx-auth-subtitle {
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .fx.fx-signin .fx-auth-field,
+  .fx.fx-register .fx-auth-field {
+    min-width: 0;
+    width: 100%;
+    text-align: left;
+  }
+
+  .fx.fx-signin .fx-auth-form .fx-auth-field:nth-of-type(1),
+  .fx.fx-signin .fx-auth-form .fx-auth-field:nth-of-type(2),
+  .fx.fx-register .fx-auth-form .fx-auth-field:nth-of-type(1),
+  .fx.fx-register .fx-auth-form .fx-auth-field:nth-of-type(2),
+  .fx.fx-register .fx-auth-form .fx-auth-field:nth-of-type(3),
+  .fx.fx-register .fx-auth-form .fx-auth-field:nth-of-type(4) {
+    position: static;
+    inset: auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .fx.fx-signin .fx-auth-field label,
+  .fx.fx-register label {
+    display: block;
+    height: auto;
+    margin-bottom: 7px;
+    color: #26344c;
+    font-size: 13px;
+  }
+
+  .fx.fx-signin .fx-auth-input,
+  .fx.fx-register .fx-auth-input {
+    height: 48px;
+    gap: 10px;
+    padding: 0 12px;
+    border: 1px solid #cdd6e8;
+    border-radius: 8px;
+  }
+
+  .fx.fx-signin .fx-auth-input input,
+  .fx.fx-register .fx-auth-input input {
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .fx.fx-signin .fx-auth-input button,
+  .fx.fx-register .fx-auth-input button {
+    flex: 0 0 40px;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+  }
+
+  .fx.fx-signin .fx-auth-form,
+  .fx.fx-register .fx-auth-form {
+    gap: 15px;
+  }
+
+  .fx.fx-signin .fx-auth-form .fx-auth-button,
+  .fx.fx-register .fx-auth-form .fx-auth-button,
+  .fx.fx-verify .fx-auth-form .fx-auth-button,
+  .fx.fx-verify form .fx-auth-button {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+
+  .fx.fx-signin .fx-auth-error,
+  .fx.fx-register .fx-auth-error,
+  .fx.fx-verify .fx-auth-error {
+    color: #b42332;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .fx.fx-signin .fx-auth-divider,
+  .fx.fx-register .fx-auth-divider {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 12px;
+    color: #64748b;
+    font-size: 10px;
+  }
+
+  .fx.fx-signin .fx-auth-divider::before,
+  .fx.fx-signin .fx-auth-divider::after,
+  .fx.fx-register .fx-auth-divider::before,
+  .fx.fx-register .fx-auth-divider::after {
+    flex: 1;
+    border-top: 1px solid #d5dcea;
+    content: '';
+  }
+
+  .fx.fx-signin .fx-auth-card > .fx-auth-button-outline,
+  .fx.fx-register .fx-auth-card > .fx-auth-button-outline {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid #cdd6e8;
+    border-radius: 8px;
+    background: #fff;
+    color: #26344c;
+    font-size: 13px;
+  }
+
+  .fx.fx-signin .fx-auth-card > .fx-auth-switch,
+  .fx.fx-register .fx-auth-switch {
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .fx.fx-register .fx-auth-hint {
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .fx.fx-verify .fx-auth-art {
+    display: block;
+    width: min(120px, 36%);
+    max-height: 90px;
+    margin: 0 auto;
+    object-fit: contain;
+  }
+
+  .fx.fx-verify .fx-otp-row {
+    display: flex;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+  }
+
+  .fx.fx-verify .fx-otp-box {
+    flex: 1 1 0;
+    width: auto;
+    max-width: 52px;
+    height: 52px;
+    border: 2px solid #d3d9e8;
+    border-radius: 9px;
+    font-size: 20px;
+  }
+
+  .fx.fx-verify .fx-auth-timer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 7px;
+    color: #34436f;
+    font-size: 13px;
+  }
+
+  .fx.fx-verify .fx-auth-timer svg {
+    width: 18px !important;
+    height: 18px !important;
+  }
+
+  .fx.fx-verify .fx-auth-timer strong {
+    margin-left: 0;
+  }
+
+  .fx.fx-verify .fx-auth-switch {
+    color: #34436f;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .fx.fx-verify .fx-auth-switch button {
+    min-height: 44px;
+    color: #0713d8;
+    font-weight: 600;
+  }
+
+  .fx.fx-verify hr {
+    width: 100%;
+    border: 0;
+    border-top: 1px solid #dde2ee;
+  }
+
+  .fx.fx-verify .fx-back {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 14px;
+  }
+}

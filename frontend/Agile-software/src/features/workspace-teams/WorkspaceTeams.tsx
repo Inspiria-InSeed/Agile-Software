@@ -202,7 +202,7 @@ function AddMembersModal({ team, onClose, onSave }: ModalProps & { team: Team; o
 function TeamMemberTable({ team, onMemberAction }: { team: Team; onMemberAction: (member: TeamMember, action: 'leader' | 'remove') => void }) {
   return (
     <SectionErrorBoundary section="Assigned team member table">
-      <div className="table-scroll">
+      <div className="table-scroll" role="region" aria-label="Team members" tabIndex={0}>
         <table className="data-table member-data-table">
           <thead><tr><th>Member</th><th>Role</th><th>Joined on</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{team.members.map((member) => (

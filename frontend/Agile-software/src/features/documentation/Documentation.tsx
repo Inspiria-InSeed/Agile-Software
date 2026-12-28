@@ -11,7 +11,7 @@ import type { Documentation as DocumentationRecord, ProjectMetadata } from '../.
 function DocsTable({ documents, onOpen }: { documents: DocumentationRecord[]; onOpen: (document: DocumentationRecord) => void }) {
   return (
     <SectionErrorBoundary section="Documentation table">
-      <div className="table-scroll">
+      <div className="table-scroll" role="region" aria-label="Project documents" tabIndex={0}>
         <table className="data-table">
           <thead><tr><th>Document</th><th>Added by</th><th>Date added</th></tr></thead>
           <tbody>{documents.map((document) => <tr key={document.id}>

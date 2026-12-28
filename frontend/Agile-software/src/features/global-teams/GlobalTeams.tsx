@@ -37,7 +37,7 @@ function GlobalTeamDetailsPanel({ team, project, onClose, onUpdate }: { team: Te
               <span><strong>{team.status}</strong><small>{team.members.length} members</small></span>
               <span className={`status-pill ${team.status === TEAM_STATUS_LABELS.free ? 'status-free' : 'status-occupied'}`}>{team.status}</span>
             </div>
-            <p className="assigned-project-link">{team.status === TEAM_STATUS_LABELS.occupied ? <>Assigned project: <Link to="/workspace">{project.title}</Link></> : 'No project assigned'}</p>
+            <p className="assigned-project-link">{team.status === TEAM_STATUS_LABELS.occupied ? <>Assigned project: <Link to="/workspace/project">{project.title}</Link></> : 'No project assigned'}</p>
             {error && <p className="inline-error" role="alert">{error}</p>}
             <SectionErrorBoundary section="Team detail member list">
               <div className="panel-heading drawer-section-heading"><h3>Team members</h3><span>{team.members.length}</span></div>
@@ -122,17 +122,17 @@ function GlobalAddMembersModal({ team, onClose, onSave }: { team: Team; onClose:
 function GlobalTeamsTable({ teams, onOpen, onUpdate, onError }: { teams: Team[]; onOpen: (team: Team) => void; onUpdate: (team: Team) => void; onError: (message: string) => void }) {
   return (
     <SectionErrorBoundary section="Global teams table">
-      <div className="table-scroll">
-        <table className="data-table">
+      <div className="table-scroll" role="region" aria-label="Teams list" tabIndex={0}>
+        <table className="data-table global-team-table">
           <thead><tr><th>Team name</th><th>Members</th><th>Team leader</th><th>Availability</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{teams.map((team) => {
             const leader = team.members.find((member) => member.isLeader)
             return <tr key={team.id}>
-              <td><button className="table-link team-name-link" type="button" onClick={() => onOpen(team)}><span className="team-icon-badge team-icon-small"><Users size={15} /></span>{team.name}</button></td>
-              <td><div className="team-member-count"><div className="table-avatars">{team.members.slice(0, 3).map((member) => <span className="avatar avatar-small" title={member.name} key={member.id}>{member.avatar}</span>)}</div><span className="numeric-date">{team.members.length}</span></div></td>
-              <td>{leader ? <span className="leader-inline"><span className="avatar avatar-tiny">{leader.avatar}</span>{leader.name}<span className="leader-badge">Leader</span></span> : <span className="muted">Not appointed</span>}</td>
-              <td><span className={`status-pill ${team.status === TEAM_STATUS_LABELS.free ? 'status-free' : 'status-occupied'}`}>{team.status}</span></td>
-              <td><SectionErrorBoundary section={`Actions for ${team.name}`}><ActionMenu label={`global-team-actions-${team.id}`} actions={[
+              <td data-label="Team"><button className="table-link team-name-link" type="button" onClick={() => onOpen(team)}><span className="team-icon-badge team-icon-small"><Users size={15} /></span>{team.name}</button></td>
+              <td data-label="Members"><div className="team-member-count"><div className="table-avatars">{team.members.slice(0, 3).map((member) => <span className="avatar avatar-small" title={member.name} key={member.id}>{member.avatar}</span>)}</div><span className="numeric-date">{team.members.length}</span></div></td>
+              <td data-label="Team leader">{leader ? <span className="leader-inline"><span className="avatar avatar-tiny">{leader.avatar}</span>{leader.name}<span className="leader-badge">Leader</span></span> : <span className="muted">Not appointed</span>}</td>
+              <td data-label="Availability"><span className={`status-pill ${team.status === TEAM_STATUS_LABELS.free ? 'status-free' : 'status-occupied'}`}>{team.status}</span></td>
+              <td data-label="Actions"><SectionErrorBoundary section={`Actions for ${team.name}`}><ActionMenu label={`global-team-actions-${team.id}`} actions={[
                 { label: 'View team details', onSelect: () => onOpen(team) },
                 { label: 'Add members', onSelect: () => onOpen(team) },
                 { label: team.status === TEAM_STATUS_LABELS.free ? 'Mark occupied' : 'Mark free', onSelect: () => {

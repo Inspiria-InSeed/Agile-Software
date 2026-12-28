@@ -24,11 +24,11 @@ export default function AppShell({ children }: Props) {
   const [logoutError, setLogoutError] = useState('')
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('agile-software-theme') === 'dark')
   const [workspaceContext, setWorkspaceContext] = useState<WorkspaceContext | null>(null)
-  const currentLabel = location.pathname.startsWith('/teams') ? 'Teams' : location.pathname.startsWith('/settings') ? 'Settings' : workspaceContext?.project.title ?? 'Workspace'
+  const currentLabel = location.pathname.startsWith('/teams') ? 'Teams' : location.pathname.startsWith('/settings') ? 'Settings' : location.pathname === '/workspace' ? 'Workspace' : workspaceContext?.project.title ?? 'Workspace'
   const searchLinks = useMemo(() => [
-    ...(workspaceContext ? [{ title: workspaceContext.project.title, description: 'Project workspace', to: '/workspace' }] : []),
+    ...(workspaceContext ? [{ title: workspaceContext.project.title, description: 'Project workspace', to: '/workspace/project' }] : []),
     { title: 'Teams', description: 'Team directory', to: '/teams' },
-    { title: 'Documentation', description: 'Project files', to: '/workspace?tab=documentation' },
+    { title: 'Documentation', description: 'Project files', to: '/workspace/project?tab=documentation' },
     { title: 'Settings', description: 'Accounts and preferences', to: '/settings' },
   ], [workspaceContext])
   const searchResults = useMemo(() => searchLinks.filter((item) =>
@@ -103,7 +103,7 @@ export default function AppShell({ children }: Props) {
         <div className="brand-lockup"><span className="brand-mark">A</span><span>Agile<span className="brand-light">Flow</span></span></div>
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
-          <NavLink to="/workspace" end onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><LayoutDashboard size={18} />Workspace</NavLink>
+          <NavLink to="/workspace" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><LayoutDashboard size={18} />Workspace</NavLink>
           <NavLink to="/teams" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><Users size={18} />Teams</NavLink>
           <NavLink to="/settings" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><Settings size={18} />Settings</NavLink>
         </nav>

@@ -9,9 +9,10 @@ interface Props {
   children: ReactNode
   labelledBy: string
   subtitle?: string
+  className?: string
 }
 
-export default function Modal({ title, onClose, children, labelledBy, subtitle }: Props) {
+export default function Modal({ title, onClose, children, labelledBy, subtitle, className }: Props) {
   const dialogRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -32,7 +33,7 @@ export default function Modal({ title, onClose, children, labelledBy, subtitle }
     <div className="modal-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose()
     }}>
-      <section className="modal-card" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+      <section className={`modal-card${className ? ` ${className}` : ''}`} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
         <header className="modal-header">
           <div><h2 id={labelledBy}>{title}</h2>{subtitle && <p className="modal-subtitle">{subtitle}</p>}</div>
           <button className="icon-button" data-modal-close type="button" onClick={onClose} aria-label={`Close ${title} dialog`}><X size={19} /></button>
