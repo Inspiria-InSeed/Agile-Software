@@ -28,7 +28,7 @@ interface StoredTaskData {
   sprints: Sprint[]
 }
 
-const storageKey = 'agile-software-task-board-v3'
+const storageKey = 'agile-software-task-board-v4'
 const boardFixture: StoredTaskData = {
   sprints: [
     {
@@ -43,10 +43,14 @@ const boardFixture: StoredTaskData = {
     },
   ],
   tasks: [
+    { id: 'task-4', key: 'AS-04', dueDate: '2026-12-29', projectId: 'agile-software', storyId: 'story-1', sprintId: 'sprint-1', title: 'Design login page', description: 'Design the sign-in page.', assigneeId: 'student-1', status: TASK_STATUS_LABELS.todo },
     { id: 'task-5', key: 'AS-05', dueDate: '2026-12-29', projectId: 'agile-software', storyId: 'story-2', sprintId: 'sprint-1', title: 'Design teacher workspace', description: 'Design the teacher workspace with project creation, team availability and registered student count.', assigneeId: 'student-2', status: TASK_STATUS_LABELS.inProgress },
-    { id: 'task-9', key: 'AS-09', dueDate: '2026-12-31', projectId: 'agile-software', storyId: 'story-3', sprintId: 'sprint-1', title: 'Prepare demo wireframes', description: 'Prepare the wireframes for the demo.', assigneeId: 'student-2', status: TASK_STATUS_LABELS.todo },
+    { id: 'task-6', key: 'AS-06', dueDate: '2026-12-30', projectId: 'agile-software', storyId: 'story-2', sprintId: 'sprint-1', title: 'Connect project data', description: 'Connect the project screens to the project data.', assigneeId: 'student-3', status: TASK_STATUS_LABELS.todo },
+    { id: 'task-7', key: 'AS-07', dueDate: '2026-12-30', projectId: 'agile-software', storyId: 'story-2', sprintId: 'sprint-1', title: 'Design team creation page', description: 'Design the page for creating a team.', assigneeId: 'student-4', status: TASK_STATUS_LABELS.todo },
     { id: 'task-8', key: 'AS-08', dueDate: '2026-12-30', projectId: 'agile-software', storyId: 'story-1', sprintId: 'sprint-1', title: 'Prepare demo assets', description: 'Prepare sample screens and assets required for the product demo.', assigneeId: null, status: TASK_STATUS_LABELS.todo },
+    { id: 'task-9', key: 'AS-09', dueDate: '2026-12-31', projectId: 'agile-software', storyId: 'story-3', sprintId: 'sprint-1', title: 'Prepare demo wireframes', description: 'Prepare the wireframes for the demo.', assigneeId: 'student-2', status: TASK_STATUS_LABELS.todo },
     { id: 'task-10', key: 'AS-10', dueDate: '2026-12-31', projectId: 'agile-software', storyId: 'story-3', sprintId: 'sprint-1', title: 'Write test checklist', description: 'List the checks to run before the demo.', assigneeId: null, status: TASK_STATUS_LABELS.todo },
+    { id: 'task-11', key: 'AS-11', dueDate: '2026-12-31', projectId: 'agile-software', storyId: 'story-2', sprintId: 'sprint-1', title: 'Test team assignment', description: 'Check that a team can be assigned to a project.', assigneeId: 'student-5', status: TASK_STATUS_LABELS.inProgress },
   ],
 }
 
