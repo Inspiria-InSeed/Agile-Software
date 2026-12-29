@@ -188,12 +188,14 @@ export default function WorkspacePage() {
     setSearchParams(nextTab === 'Overview' ? {} : { tab: nextTab.toLowerCase().replace(' ', '-') })
   }
   if (isStudent && !loading && context) {
+    const leader = Boolean(assignedTeam?.members.find((member) => member.id === previewId || member.email === context.currentUser.email)?.isLeader)
     const userName = assignedTeam?.members.find((member) => member.id === previewId)?.name ?? context.currentUser.name
-    const keepPreview = (next: string) => setSearchParams(previewId ? { tab: next.toLowerCase(), student: previewId } : { tab: next.toLowerCase() })
+    const keepPreview = (next: string) => setSearchParams(previewId ? { tab: next.toLowerCase().replace(' ', '-'), student: previewId } : { tab: next.toLowerCase().replace(' ', '-') })
     return (
-      <StudentWorkspace project={context.project} teamName={assignedTeam?.name ?? 'Unassigned'} userName={userName} tab={tab} onTab={keepPreview} query={query} onQuery={setQuery}>
+      <StudentWorkspace project={context.project} leader={leader} teamName={`${assignedTeam?.name ?? 'Unassigned'}${leader ? ' · Team leader' : ''}`} userName={userName} tab={tab} onTab={keepPreview} query={query} onQuery={setQuery}>
         {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={tasks} stories={stories} sprints={sprints} onOpenTasks={() => keepPreview('Tasks')} />}
-        {tab === 'Tasks' && <StudentTasks projectId={context.project.id} user={context.currentUser} previewId={previewId} query={query} />}
+        {tab === 'Tasks' && (leader ? <Tasks project={context.project} teamName={assignedTeam?.name} /> : <StudentTasks projectId={context.project.id} user={context.currentUser} previewId={previewId} query={query} />)}
+        {tab === 'User stories' && <UserStories project={context.project} />}
         {tab === 'Teams' && <WorkspaceTeams projectTitle={context.project.title} projectCode={context.project.code} onAssignmentChange={setAssignedTeam} />}
         {tab === 'Documentation' && <Documentation />}
       </StudentWorkspace>
