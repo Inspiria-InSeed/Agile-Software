@@ -204,20 +204,16 @@ export default function WorkspacePage() {
   const tab = student && requestedTab === 'User stories' ? 'Overview' : requestedTab
   const previewId = import.meta.env.DEV ? searchParams.get('student') : null
   const changeTab = (nextTab: ProjectTab) => {
-    setQuery('')
-    const next = new URLSearchParams()
-    if (nextTab !== 'Overview') next.set('tab', nextTab.toLowerCase().replace(' ', '-'))
-    if (previewId) next.set('student', previewId)
-    setSearchParams(next)
+    setSearchParams(nextTab === 'Overview' ? {} : { tab: nextTab.toLowerCase().replace(' ', '-') })
   }
-  if (student && !loading && context) {
-    const visible = tasks.filter((task) => task.assigneeId === user.id || isAvailableTask(task))
+  if (isStudent && !loading && context) {
+    const userName = assignedTeam?.members.find((member) => member.id === previewId)?.name ?? context.currentUser.name
+    const keepPreview = (next: string) => setSearchParams(previewId ? { tab: next.toLowerCase(), student: previewId } : { tab: next.toLowerCase() })
     return (
-      <StudentWorkspace project={context.project} teamName={assignedTeam?.name ?? 'Unassigned'} userName={user.name} tab={tab} onTab={changeTab} query={query} onQuery={setQuery}>
-        {error && tab !== 'Tasks' && <p className="inline-error" role="alert">{error}</p>}
-        {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={visible} stories={stories} sprints={sprints} onOpenTasks={() => changeTab('Tasks')} />}
-        {tab === 'Tasks' && <StudentTasks projectId={context.project.id} user={user} query={query} />}
-        {tab === 'Teams' && <TeamRoster team={assignedTeam} />}
+      <StudentWorkspace project={context.project} teamName={assignedTeam?.name ?? 'Unassigned'} userName={userName} tab={tab} onTab={keepPreview} query={query} onQuery={setQuery}>
+        {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={tasks} stories={stories} sprints={sprints} onOpenTasks={() => keepPreview('Tasks')} />}
+        {tab === 'Tasks' && <StudentTasks projectId={context.project.id} user={context.currentUser} previewId={previewId} query={query} />}
+        {tab === 'Teams' && <WorkspaceTeams projectTitle={context.project.title} projectCode={context.project.code} onAssignmentChange={setAssignedTeam} />}
         {tab === 'Documentation' && <Documentation />}
       </StudentWorkspace>
     )

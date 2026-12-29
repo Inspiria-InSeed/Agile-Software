@@ -1,7 +1,7 @@
 // Task board loads API state, derives filters/counts, and coordinates sprint/task mutations.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, CalendarDays, Check, CircleDot, Pencil, UserRound, Users } from 'lucide-react'
+import { ArrowRight, CalendarDays, Check, CircleDot, Info, Pencil, UserRound, Users } from 'lucide-react'
 import { completeSprintAndMoveTasks, createSprint, cycleTaskStatus, getTaskBoard, SPRINT_STATUS_LABELS, startSprint, TASK_STATUS_LABELS, updateTask } from '../../api/tasksApi'
 import { getStories } from '../../api/storiesApi'
 import ActionMenu from '../../components/common/ActionMenu'
@@ -9,6 +9,7 @@ import Modal from '../../components/common/Modal'
 import SearchInput from '../../components/common/SearchInput'
 import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
 import { workspaceLabels } from '../../config/workspaceLabels'
+import './MoveTaskModal.css'
 import type { AssigneeOption, ProjectMetadata, Sprint, TaskItem } from '../../types'
 
 type TaskScope = 'sprint' | 'backlog' | 'planned'
@@ -319,9 +320,10 @@ function CompleteSprintModal({ sprint, tasks, plannedSprint, onClose, onConfirm 
   )
 }
 
-function MoveTaskModal({ task, destinations, onClose, onConfirm }: {
+function MoveTaskModal({ task, current, destinations, onClose, onConfirm }: {
   task: TaskItem
-  destinations: Array<{ id: string | null; label: string }>
+  current: string
+  destinations: Array<{ id: string | null; label: string; hint: string }>
   onClose: () => void
   onConfirm: (destinationId: string | null) => Promise<void>
 }) {
@@ -342,9 +344,26 @@ function MoveTaskModal({ task, destinations, onClose, onConfirm }: {
   }
   return (
     <SectionErrorBoundary section="Move task dialog">
-      {/* Destination choices reflect the project's available sprint states, avoiding invalid hard-coded sprint targets. */}
-      <Modal title="Move task" subtitle={`${task.key} · ${task.title}`} onClose={onClose} labelledBy="tasks-move-title">
-        <div className="modal-body"><fieldset className="sprint-destination-group"><legend>Move task to</legend>{destinations.map((item) => <label className={`sprint-destination${destination === item.id ? ' selected' : ''}`} key={item.id ?? 'backlog'}><input type="radio" name="task-move-destination" checked={destination === item.id} onChange={() => setDestination(item.id)} /><span><strong>{item.label}</strong></span></label>)}</fieldset>{error && <p className="inline-error" role="alert">{error}</p>}<footer className="modal-footer"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="button" className="button button-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'Moving...' : 'Move task'}</button></footer></div>
+      <Modal title="Move task" subtitle={`${task.key} · ${task.title}`} onClose={onClose} labelledBy="tasks-move-title" className="move-task-modal">
+        <div className="modal-body">
+          <div className="move-current"><span>Current location</span><strong>{current}</strong></div>
+          <fieldset className="move-options">
+            <legend>Move to</legend>
+            {destinations.map((item) => (
+              <label className={destination === item.id ? 'selected' : ''} key={item.id ?? 'backlog'}>
+                <input type="radio" name="task-move-destination" checked={destination === item.id} onChange={() => setDestination(item.id)} />
+                <span><strong>{item.label}</strong><small>{item.hint}</small></span>
+              </label>
+            ))}
+            {!destinations.length && <p>No other location yet. Plan a sprint first.</p>}
+          </fieldset>
+          <p className="move-note"><Info size={18} />The assignee and task status will stay the same.</p>
+          {error && <p className="inline-error" role="alert">{error}</p>}
+          <footer className="modal-footer">
+            <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
+            <button type="button" className="button button-primary" disabled={busy || !destinations.length} onClick={() => void submit()}>{busy ? 'Moving...' : 'Move task'}</button>
+          </footer>
+        </div>
       </Modal>
     </SectionErrorBoundary>
   )
@@ -394,8 +413,6 @@ function TaskTable({ tasks, assignees, selectedId, hasActiveSprint, onOpen, onEd
 
 export default function Tasks({ project, teamName }: { project: ProjectMetadata; teamName?: string }) {
   const [searchParams, setSearchParams] = useSearchParams()
-  const preview = import.meta.env.DEV ? searchParams.get('student') : null
-  const previewParams: Record<string, string> = preview ? { student: preview } : {}
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [sprints, setSprints] = useState<Sprint[]>([])
   const [assignees, setAssignees] = useState<AssigneeOption[]>([])
@@ -491,17 +508,17 @@ export default function Tasks({ project, teamName }: { project: ProjectMetadata;
 
   function openTask(task: TaskItem) {
     lastTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setSearchParams({ ...previewParams, tab: 'tasks', task: task.id }, { replace: !!selectedTask })
+    setSearchParams({ tab: 'tasks', task: task.id }, { replace: !!selectedTask })
   }
 
   function closeTaskDetails() {
     setScope(scope)
-    setSearchParams({ ...previewParams, tab: 'tasks' }, { replace: true })
+    setSearchParams({ tab: 'tasks' }, { replace: true })
     requestAnimationFrame(() => lastTrigger.current?.focus())
   }
 
   function switchScope(next: TaskScope) {
-    if (selectedTask) setSearchParams({ ...previewParams, tab: 'tasks' }, { replace: true })
+    if (selectedTask) setSearchParams({ tab: 'tasks' }, { replace: true })
     setScope(next)
   }
 
@@ -571,9 +588,9 @@ export default function Tasks({ project, teamName }: { project: ProjectMetadata;
   const taskSprint = selectedTask ? sprints.find((sprint) => sprint.id === selectedTask.sprintId) ?? null : null
   const taskStory = selectedTask?.storyId ? stories.find((story) => story.id === selectedTask.storyId) : undefined
   const moveDestinations = [
-    { id: null, label: 'Project backlog' },
-    ...sprints.filter((sprint) => sprint.status !== SPRINT_STATUS_LABELS.completed && sprint.id !== selectedTask?.sprintId)
-      .map((sprint) => ({ id: sprint.id, label: sprint.name })),
+    ...(movingTask?.sprintId ? [{ id: null, label: 'Project backlog', hint: 'Return this task to the unscheduled work list.' }] : []),
+    ...sprints.filter((sprint) => sprint.status !== SPRINT_STATUS_LABELS.completed && sprint.id !== movingTask?.sprintId)
+      .map((sprint) => ({ id: sprint.id, label: sprint.name, hint: sprint.status === SPRINT_STATUS_LABELS.planned ? 'Next planned sprint' : 'Current sprint' })),
   ]
 
   return (
@@ -679,7 +696,7 @@ export default function Tasks({ project, teamName }: { project: ProjectMetadata;
         </div>
         {editingTask && <TaskEditorModal task={editingTask} projectTitle={project.title} onClose={() => setEditingTask(null)} onSave={update} />}
         {reassigningTask && <ReassignTaskModal task={reassigningTask} assignees={assignees} onClose={() => setReassigningTask(null)} onSave={(assigneeId) => update({ ...reassigningTask, assigneeId })} />}
-        {movingTask && <MoveTaskModal task={movingTask} destinations={moveDestinations} onClose={() => setMovingTask(null)} onConfirm={(destinationId) => update({ ...movingTask, sprintId: destinationId })} />}
+        {movingTask && <MoveTaskModal task={movingTask} current={sprints.find((sprint) => sprint.id === movingTask.sprintId)?.name ?? 'Project backlog'} destinations={moveDestinations} onClose={() => setMovingTask(null)} onConfirm={(destinationId) => update({ ...movingTask, sprintId: destinationId })} />}
         {creatingSprint && <CreateSprintModal project={project} onClose={() => setCreatingSprint(false)} onSave={saveSprint} />}
         {startingSprint && plannedSprint && <StartSprintModal sprint={plannedSprint} projectTitle={project.title} tasks={tasks.filter((task) => selectedTaskIds.includes(task.id))} assignees={assignees} onClose={() => setStartingSprint(false)} onConfirm={beginSprint} />}
         {completingSprint && activeSprint && <CompleteSprintModal sprint={activeSprint} tasks={tasks} plannedSprint={plannedSprint} onClose={() => setCompletingSprint(false)} onConfirm={finishSprint} />}

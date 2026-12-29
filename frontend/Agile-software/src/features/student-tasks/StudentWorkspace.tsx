@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { FileText, House, Search, Settings, SquareCheck, Users } from 'lucide-react'
+import { Bell, FileText, House, Search, Settings, SquareCheck, Users } from 'lucide-react'
 import type { ProjectMetadata } from '../../types'
 import './StudentWorkspace.css'
 
 const tabs = [
   { name: 'Overview', icon: FileText },
+  { name: 'User stories', icon: Bookmark },
   { name: 'Tasks', icon: SquareCheck },
   { name: 'Teams', icon: Users },
   { name: 'Documentation', icon: FileText },
@@ -22,9 +23,10 @@ interface Props {
   query: string
   onQuery: (value: string) => void
   children: ReactNode
+  leader?: boolean
 }
 
-export default function StudentWorkspace({ project, teamName, userName, tab, onTab, query, onQuery, children }: Props) {
+export default function StudentWorkspace({ project, teamName, userName, tab, onTab, query, onQuery, children, leader }: Props) {
   const initials = userName.split(' ').map((part) => part[0]).join('').slice(0, 2)
 
   return (
@@ -34,7 +36,7 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
           <Link className="active" to="/workspace"><House />Workspace</Link>
           <Link to="/settings"><Settings />Settings</Link>
         </nav>
-        <div className="sw-user"><span className="sw-avatar">{initials}</span><span>{userName}<small>Student</small></span></div>
+        <div className="sw-user"><span className="sw-avatar">{initials}</span><span>{userName}<small>{leader ? 'Team leader' : 'Student'}</small></span></div>
       </aside>
 
       <div className="sw-main">
@@ -55,7 +57,7 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
             </div>
           </div>
           <nav className="sw-tabs">
-            {tabs.map(({ name, icon: Icon }) => (
+            {tabs.filter((item) => leader || item.name !== 'User stories').map(({ name, icon: Icon }) => (
               <button type="button" key={name} className={tab === name ? 'active' : ''} onClick={() => onTab(name)}><Icon />{name}</button>
             ))}
           </nav>
