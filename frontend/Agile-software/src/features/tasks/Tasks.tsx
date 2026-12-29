@@ -85,6 +85,8 @@ function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onEdit, onR
   onMove: () => void
 }) {
   const assignee = assignees.find((item) => item.id === task.assigneeId)
+  const [params] = useSearchParams()
+  const student = import.meta.env.DEV ? params.get('student') : null
   const panel = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -123,7 +125,7 @@ function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onEdit, onR
             <div>
               <dt>User story</dt>
               <dd>{story ? (
-                <Link to={`?tab=user-stories&storyId=${encodeURIComponent(story.id)}`}>{story.key} · {story.title}</Link>
+                <Link to={`?tab=user-stories&storyId=${encodeURIComponent(story.id)}${student ? '&student=' + encodeURIComponent(student) : ''}`}>{story.key} · {story.title}</Link>
               ) : 'Not linked'}</dd>
             </div>
           </dl>
@@ -392,6 +394,8 @@ function TaskTable({ tasks, assignees, selectedId, hasActiveSprint, onOpen, onEd
 
 export default function Tasks({ project, teamName }: { project: ProjectMetadata; teamName?: string }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const preview = import.meta.env.DEV ? searchParams.get('student') : null
+  const previewParams: Record<string, string> = preview ? { student: preview } : {}
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [sprints, setSprints] = useState<Sprint[]>([])
   const [assignees, setAssignees] = useState<AssigneeOption[]>([])
@@ -487,17 +491,17 @@ export default function Tasks({ project, teamName }: { project: ProjectMetadata;
 
   function openTask(task: TaskItem) {
     lastTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setSearchParams({ tab: 'tasks', task: task.id }, { replace: !!selectedTask })
+    setSearchParams({ ...previewParams, tab: 'tasks', task: task.id }, { replace: !!selectedTask })
   }
 
   function closeTaskDetails() {
     setScope(scope)
-    setSearchParams({ tab: 'tasks' }, { replace: true })
+    setSearchParams({ ...previewParams, tab: 'tasks' }, { replace: true })
     requestAnimationFrame(() => lastTrigger.current?.focus())
   }
 
   function switchScope(next: TaskScope) {
-    if (selectedTask) setSearchParams({ tab: 'tasks' }, { replace: true })
+    if (selectedTask) setSearchParams({ ...previewParams, tab: 'tasks' }, { replace: true })
     setScope(next)
   }
 

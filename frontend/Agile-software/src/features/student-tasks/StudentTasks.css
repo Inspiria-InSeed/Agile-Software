@@ -1,5 +1,6 @@
 .st { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.3em; }
 .st-open { grid-template-columns: minmax(0, 819fr) minmax(0, 420fr); }
+.st-main, .st-panel { min-width: 0; overflow-wrap: anywhere; }
 .st-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8em; margin-bottom: 1em; }
 .st h2 { margin: 0; font-size: 2em; line-height: 1.2; color: var(--ink); }
 .st-head select { width: 14em; max-width: 100%; font: inherit; color: inherit; padding: .5em .9em; border: 1px solid #aebbe0; border-radius: .4em; background: #fff; }
@@ -11,7 +12,7 @@
 .st-row b { color: var(--brand); }
 .st-row.selected { background: #dbe8fd; box-shadow: inset .3em 0 #ffc928; }
 .st-empty { margin: 0; padding: 1em 1.4em; }
-.st-badge { justify-self: start; align-self: flex-start; min-width: 7.4em; padding: .15em .8em; border-radius: .4em; background: #e2e6f3; text-align: center; white-space: nowrap; }
+.st-badge { justify-self: start; align-self: flex-start; min-width: min(7.4em, 100%); padding: .15em .8em; border-radius: .4em; background: #e2e6f3; text-align: center; white-space: normal; }
 .st-in-progress, .st-in-review { background: #cfe0ff; color: var(--brand); font-weight: 700; }
 .st-complete { background: #d8edc4; color: #1d4a12; }
 .st-panel { position: relative; display: flex; flex-direction: column; gap: .8em; padding: 1.2em; border: 1px solid #aebbe0; border-radius: .5em; scroll-margin-top: 1em; }
@@ -27,7 +28,7 @@
 .st .st-drop > button { color: var(--brand); font-weight: 800; }
 .st-drop ul { list-style: none; margin: .2em 0 0; padding: .2em; border: 1px solid #aebbe0; border-radius: .4em; }
 .st-drop li button { display: flex; justify-content: space-between; width: 100%; padding: .35em 1em; border: 0; border-radius: .3em; background: none; text-align: left; cursor: pointer; }
-.st-drop li button[aria-selected='true'] { background: #dbe8fd; color: var(--brand); font-weight: 800; }
+.st-drop li button[aria-pressed='true'] { background: #dbe8fd; color: var(--brand); font-weight: 800; }
 .st-drop li button:disabled { color: #7c85a8; cursor: default; }
 @media (max-width: 1000px) { .st-open { grid-template-columns: minmax(0, 1fr); } .st-panel { order: -1; } }
 @media (max-width: 600px) {

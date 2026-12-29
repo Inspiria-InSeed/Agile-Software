@@ -1,0 +1,112 @@
+.work-updates {
+  --work-ink: #132448;
+  --work-accent: #0647d5;
+  color: var(--work-ink);
+  font-size: 13px;
+}
+:root[data-theme='dark'] .work-updates { --work-ink: #edf3ff; --work-accent: #a6c4ff; }
+.work-updates .work-action, .work-updates .work-jump {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  min-width: 36px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--page);
+  color: var(--work-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.work-updates .work-jump { padding-inline: 12px; }
+.work-updates :is(.work-action, .work-jump):hover { background: var(--blue); border-color: var(--blue); color: white; }
+.work-updates button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.work-updates ol { margin: 0; padding: 0; list-style: none; }
+.work-updates .work-preview { margin-top: 10px; }
+.work-preview li, .work-tree li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding-block: 11px;
+  line-height: 1.4;
+}
+.work-preview li + li { border-top: 1px solid var(--border); }
+.work-updates small, .work-updates time { color: var(--muted); font-size: 12px; }
+.work-preview strong, .work-preview div small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: #134fce; background: #e7efff; }
+.work-icon[data-kind='Team'] { color: #855600; background: #fff1c6; }
+.work-icon[data-kind='Task'] { color: #097357; background: #dcf7ee; }
+.work-icon[data-kind='Story'] { color: #7242b2; background: #f1e9ff; }
+.work-icon[data-kind='Sprint'] { color: #9b4514; background: #ffeada; }
+.work-icon[data-kind='Document'] { color: #435372; background: #eaf0f9; }
+.work-history {
+  width: min(880px, 94vw);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--work-ink);
+  background: var(--surface);
+  box-shadow: 0 20px 80px #04153838;
+}
+.work-history::backdrop { background: #08183680; backdrop-filter: blur(3px); }
+.work-frame { height: 86vh; height: min(88dvh, 960px); display: flex; flex-direction: column; }
+.work-frame > header { display: flex; gap: 12px; align-items: center; padding: 20px 26px; border-bottom: 1px solid var(--border); }
+.work-frame > header div { flex: 1; overflow-wrap: anywhere; }
+.work-frame h2 { margin: 0; font-size: 21px; }
+.work-frame p { margin: 5px 0 0; color: var(--muted); line-height: 1.5; font-size: 13px; }
+.work-tree { overflow: auto; overscroll-behavior: contain; padding: 24px 30px 30px 38px; }
+.work-tree section { position: relative; padding: 0 0 24px 26px; border-left: 2px solid var(--border); }
+.work-tree h3 { margin: 0; font-size: 15px; line-height: 24px; }
+.work-tree h3::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  background: var(--blue);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.work-tree section:first-child h3::before { background: var(--gold); }
+.work-tree li {
+  position: relative;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  align-items: start;
+  background: var(--page);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.work-tree li::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: 10px;
+  width: 27px;
+  height: 18px;
+  border: solid var(--border);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 12px;
+}
+.work-tree li small { display: block; margin-top: 6px; color: var(--work-accent); font-weight: 600; }
+.work-tree li p { color: inherit; }
+.work-tree time { font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .work-frame > header { padding: 14px; gap: 8px; }
+  .work-frame h2 { font-size: 17px; }
+  .work-tree { padding: 18px 12px 18px 20px; }
+  .work-tree section { padding-left: 15px; }
+  .work-tree li { padding: 10px; gap: 7px; }
+  .work-tree li::before { width: 16px; }
+  .work-tree li > div { grid-column: 2 / -1; }
+  .work-tree time { grid-column: 2; font-size: 11px; }
+  .work-preview li { gap: 7px; }
+}

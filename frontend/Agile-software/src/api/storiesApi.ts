@@ -1,15 +1,15 @@
 // Story fixtures and storage-backed operations are isolated here for future backend replacement.
 import type { ApiResult, UserStory } from '../types'
 
-const storageKey = 'agile-software-user-stories'
+export const storyStorageKey = 'agile-software-user-stories'
 const storyFixture: UserStory[] = [
   { id: 'story-1', key: 'AS-01', projectId: 'agile-software', title: 'Join a project team', description: 'As a student, I can join my project team.' },
   { id: 'story-2', key: 'AS-02', projectId: 'agile-software', title: 'Assign a team to a project', description: 'As a teacher, I can assign a team to a project.' },
   { id: 'story-3', key: 'AS-03', projectId: 'agile-software', title: 'View project documentation', description: 'As a team member, I can view project documentation.' },
 ]
 
-function readStories(): UserStory[] {
-  const stored = localStorage.getItem(storageKey)
+export function readStories(): UserStory[] {
+  const stored = localStorage.getItem(storyStorageKey)
   return stored ? JSON.parse(stored) as UserStory[] : storyFixture.map((story) => ({ ...story }))
 }
 

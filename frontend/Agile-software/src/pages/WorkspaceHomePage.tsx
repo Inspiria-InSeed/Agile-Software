@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, CalendarDays, Layers3, Users, UserRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { getTaskBoard, SPRINT_STATUS_LABELS, TASK_STATUS_LABELS } from '../api/tasksApi'
+import { isAvailableTask, getTaskBoard, SPRINT_STATUS_LABELS, TASK_STATUS_LABELS } from '../api/tasksApi'
 import { getProjectTeamAssignment } from '../api/teamsApi'
 import { getWorkspaceContext } from '../api/workspaceApi'
 import SectionErrorBoundary from '../components/common/SectionErrorBoundary'
@@ -57,7 +57,7 @@ export default function WorkspaceHomePage() {
     return () => { active = false }
   }, [])
 
-  const unassignedTasks = useMemo(() => tasks.filter((task) => !task.assigneeId), [tasks])
+  const unassignedTasks = useMemo(() => tasks.filter((task) => context?.currentUser.role === 'Student' ? isAvailableTask(task) : !task.assigneeId), [context, tasks])
   const completedTasks = tasks.filter((task) => task.status === TASK_STATUS_LABELS.complete)
   const completionPercent = tasks.length ? Math.round(completedTasks.length / tasks.length * 100) : 0
   const activeSprint = sprints.find((sprint) => sprint.status === SPRINT_STATUS_LABELS.active)
@@ -76,7 +76,7 @@ export default function WorkspaceHomePage() {
           <div className="workspace-dashboard">
             {/* The greeting anchors the dashboard in the signed-in user's workspace; the project and name come from API context. */}
             <header className="workspace-welcome">
-              <h1>Team leader workspace</h1>
+              <h1>{context.currentUser.role === 'Team Leader' ? 'Team leader' : context.currentUser.role} workspace</h1>
               <p>Welcome back, {context.currentUser.name.split(' ')[0]}.</p>
             </header>
 
@@ -104,7 +104,7 @@ export default function WorkspaceHomePage() {
               <article className="panel-card leader-unassigned-card">
                 <header className="dashboard-card-heading"><h2>Unassigned tasks</h2><span className="story-count-badge">{unassignedTasks.length}</span></header>
                 {unassignedTasks.map((task) => <Link className="unassigned-task-link" key={task.id} to={`/workspace/project?tab=tasks&task=${encodeURIComponent(task.id)}`}><span><small>{task.key}</small><strong>{task.title}</strong></span><ArrowRight size={17} /></Link>)}
-                {!unassignedTasks.length && <p className="empty-state">All project tasks have an assignee.</p>}
+                {!unassignedTasks.length && <p className="empty-state">No unassigned tasks available.</p>}
               </article>
 
               {/* Sprint dates and completion are derived from the active/planned sprint and its current task assignments. */}
@@ -114,7 +114,7 @@ export default function WorkspaceHomePage() {
                   <p className="leader-sprint-dates"><CalendarDays size={15} />{dateRange(activeSprint)}</p>
                   <p className="leader-sprint-goal">{activeSprint.goal || 'No sprint goal has been set.'}</p>
                   <div className="leader-completion"><div><span>{sprintComplete} of {sprintTasks.length} tasks complete</span><strong>{sprintPercent}%</strong></div><span className="progress-track" role="progressbar" aria-label="Sprint completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={sprintPercent}><i style={{ width: `${sprintPercent}%` }} /></span></div>
-                </> : <p className="empty-state">Create a sprint from the Tasks tab to plan project work.</p>}
+                </> : <p className="empty-state">No active sprint yet.</p>}
               </article>
 
               {/* Team members are rendered from the current assignment; the link opens team allocation and management. */}

@@ -27,7 +27,7 @@ export default function AppShell({ children }: Props) {
   const currentLabel = location.pathname.startsWith('/teams') ? 'Teams' : location.pathname.startsWith('/settings') ? 'Settings' : location.pathname === '/workspace' ? 'Workspace' : workspaceContext?.project.title ?? 'Workspace'
   const searchLinks = useMemo(() => [
     ...(workspaceContext ? [{ title: workspaceContext.project.title, description: 'Project workspace', to: '/workspace/project' }] : []),
-    { title: 'Teams', description: 'Team directory', to: '/teams' },
+    { title: 'Teams', description: 'Team directory', to: workspaceContext?.currentUser.role === 'Teacher' ? '/teams' : '/workspace/project?tab=teams' },
     { title: 'Documentation', description: 'Project files', to: '/workspace/project?tab=documentation' },
     { title: 'Settings', description: 'Accounts and preferences', to: '/settings' },
   ], [workspaceContext])
@@ -104,7 +104,7 @@ export default function AppShell({ children }: Props) {
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
           <NavLink to="/workspace" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><LayoutDashboard size={18} />Workspace</NavLink>
-          {userRole !== 'Student' && <NavLink to="/teams" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><Users size={18} />Teams</NavLink>}
+          {userRole === 'Teacher' && <NavLink to="/teams" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><Users size={18} />Teams</NavLink>}
           <NavLink to="/settings" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><Settings size={18} />Settings</NavLink>
         </nav>
         <div className="sidebar-profile"><span className="avatar avatar-sidebar">{userInitials}</span><span><strong>{userName}</strong><small>{userRole}</small></span></div>

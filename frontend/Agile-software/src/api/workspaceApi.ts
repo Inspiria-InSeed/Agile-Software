@@ -1,45 +1,51 @@
-// Project metadata, signed-in profile, and activity seed data stay outside the page components.
+// Resolve the workspace and recent notifications for the active project.
 import { DEMO_USER, getSession } from './auth'
+import { getProjectTeamAssignment } from './teamsApi'
 import type { ApiResult, WorkspaceContext } from '../types'
 
-const workspaceFixture: Omit<WorkspaceContext, 'currentUser'> = {
-  project: {
-    id: 'agile-software',
-    code: 'AS',
-    title: 'Agile Software',
-    description: 'Student project workspace',
-    status: 'In progress',
-    createdAt: '2026-12-21',
-  },
-  activity: [
-    { id: 'activity-created', title: 'Project created', description: 'The project workspace was created.', dateLabel: '21 Dec', tone: 'blue' },
-    { id: 'activity-team', title: 'Team assigned', description: 'A team is now working on this project.', dateLabel: '22 Dec', tone: 'gold' },
-    { id: 'activity-progress', title: 'Project is in progress', description: 'Work has started on the project.', dateLabel: 'Today', tone: 'green' },
-  ],
-}
+import { project } from './demoData'
+import { currentActivity } from './projectHistory'
 
 export async function getProjects(): Promise<ApiResult<{ id: string; title: string }[]>> {
-  const { id, title } = workspaceFixture.project
+  const { id, title } = project
   return { data: [{ id, title }], error: null }
 }
 
-export async function getWorkspaceContext(projectId = workspaceFixture.project.id): Promise<ApiResult<WorkspaceContext>> {
+export async function getWorkspaceContext(projectId = project.id): Promise<ApiResult<WorkspaceContext>> {
   try {
-    if (projectId !== workspaceFixture.project.id) {
+    if (projectId !== project.id) {
       return { data: null, error: 'The requested project could not be found.' }
     }
-    const activeUser = getSession()?.user ?? DEMO_USER
+    const activeUser = getSession()?.user
+    // Only the local preview may substitute a fixture identity.
+    const preview = import.meta.env.DEV && (!activeUser || activeUser.id === DEMO_USER.id)
+      ? new URLSearchParams(window.location.search).get('student') : null
+    if (!preview && !activeUser) return { data: null, error: 'Please sign in to open your workspace.' }
+
+    const team = await getProjectTeamAssignment()
+    if (!team.data) return { data: null, error: team.error ?? 'Unable to load project team.' }
+    const members = team.data.assignedTeam?.members ?? []
+    const member = preview
+      ? members.find((person) => person.id === preview)
+      : members.find((person) => person.id === activeUser?.id)
+        ?? members.find((person) => person.email.toLowerCase() === activeUser?.email.toLowerCase())
+    const teacher = !preview && activeUser?.globalRole === 'TEACHER'
+    // The demo roster is seeded. Keep ordinary signed-in students usable even
+    // when their real account has no matching fixture. Never infer leadership.
+    const identity = preview ? member : teacher ? activeUser : member ?? activeUser
+    if (!identity) return { data: null, error: 'The selected preview member was not found.' }
+    // Leadership belongs to the assigned team, never the global account.
+    const role = teacher ? 'Teacher' : member?.isLeader ? 'Team Leader' : 'Student'
     return {
       data: {
-        ...workspaceFixture,
-        project: { ...workspaceFixture.project },
+        project: { ...project },
         currentUser: {
-          id: activeUser.id,
-          name: activeUser.name,
-          email: activeUser.email,
-          role: activeUser.globalRole === 'TEACHER' ? 'Teacher' : 'Student',
+          id: identity.id,
+          name: identity.name,
+          email: identity.email,
+          role,
         },
-        activity: workspaceFixture.activity.map((item) => ({ ...item })),
+        activity: currentActivity(projectId, role, identity.id),
       },
       error: null,
     }

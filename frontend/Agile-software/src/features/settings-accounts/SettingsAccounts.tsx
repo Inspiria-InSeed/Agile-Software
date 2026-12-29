@@ -107,7 +107,9 @@ export default function SettingsAccounts() {
   const [profileError, setProfileError] = useState('')
   const [error, setError] = useState('')
   const pageSize = 5
+  const canManage = profile?.role === 'Teacher'
   useEffect(() => {
+    if (!canManage) return
     let active = true
     void getAccounts().then((result) => {
       if (!active) return
@@ -115,7 +117,7 @@ export default function SettingsAccounts() {
       else setAccounts(result.data ?? [])
     })
     return () => { active = false }
-  }, [])
+  }, [canManage])
   useEffect(() => {
     let active = true
     void getWorkspaceContext().then((result) => {
@@ -142,9 +144,9 @@ export default function SettingsAccounts() {
   const updateAccountLocally = (account: Account) => setAccounts((current) => current.map((item) => item.id === account.id ? account : item))
   return (
     <div className="feature-page">
-      <div className="page-heading"><div><p className="eyebrow">WORKSPACE PREFERENCES</p><h1>Settings</h1><p className="page-description">Manage user access and account permissions.</p></div></div>
-      <div className="settings-tabs" role="tablist" aria-label="Settings sections">{(['Profile', 'Account management'] as const).map((tab) => <button type="button" className={`settings-tab${activeSettingsTab === tab ? ' active' : ''}`} role="tab" aria-selected={activeSettingsTab === tab} key={tab} onClick={() => setActiveSettingsTab(tab)}>{tab}</button>)}</div>
-      {activeSettingsTab === 'Profile' ? <SectionErrorBoundary section="Profile settings tab"><section className="panel-card profile-card"><h2>Profile</h2>{profileLoading ? <p className="muted" role="status">Loading profile...</p> : profileError ? <p className="inline-error" role="alert">{profileError}</p> : profile && <><p className="muted">{profile.name} · {profile.role}</p><p>{profile.email}</p></>}</section></SectionErrorBoundary> : <>
+      <div className="page-heading"><div><p className="eyebrow">WORKSPACE PREFERENCES</p><h1>Settings</h1><p className="page-description">{canManage ? 'Manage user access and account permissions.' : 'Your profile'}</p></div></div>
+      {canManage && <div className="settings-tabs" role="tablist" aria-label="Settings sections">{(['Profile', 'Account management'] as const).map((tab) => <button type="button" className={`settings-tab${activeSettingsTab === tab ? ' active' : ''}`} role="tab" aria-selected={activeSettingsTab === tab} key={tab} onClick={() => setActiveSettingsTab(tab)}>{tab}</button>)}</div>}
+      {!canManage || activeSettingsTab === 'Profile' ? <SectionErrorBoundary section="Profile settings tab"><section className="panel-card profile-card"><h2>Profile</h2>{profileLoading ? <p className="muted" role="status">Loading profile...</p> : profileError ? <p className="inline-error" role="alert">{profileError}</p> : profile && <><p className="muted">{profile.name} · {profile.role}</p><p>{profile.email}</p></>}</section></SectionErrorBoundary> : <>
       <SectionErrorBoundary section="Account management tab"><section className="panel-card account-panel">
         <header className="panel-heading account-heading"><div><h2>Account management</h2><p className="muted">Create, search, and manage workspace accounts.</p></div><button type="button" className="button button-primary" onClick={() => setCreating(true)}><Plus size={17} />Create account</button></header>
         {error && <p className="inline-error" role="alert">{error}</p>}

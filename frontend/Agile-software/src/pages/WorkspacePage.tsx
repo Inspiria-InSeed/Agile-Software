@@ -1,15 +1,16 @@
 // Project route loads workspace metadata and renders the selected feature in an isolated boundary.
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowUpRight, CalendarDays, Check, CircleDot, FileText, UserRound, Users } from 'lucide-react'
+import { CalendarDays, Check, CircleDot, FileText, UserRound, Users } from 'lucide-react'
 import { getDocuments } from '../api/docsApi'
 import { getStories } from '../api/storiesApi'
-import { getTaskBoard, SPRINT_STATUS_LABELS, TASK_STATUS_LABELS } from '../api/tasksApi'
+import { isAvailableTask, getTaskBoard, SPRINT_STATUS_LABELS, TASK_STATUS_LABELS } from '../api/tasksApi'
 import { getProjectTeamAssignment } from '../api/teamsApi'
 import { getWorkspaceContext } from '../api/workspaceApi'
 import AppShell from '../components/layout/AppShell'
 import Modal from '../components/common/Modal'
 import SectionErrorBoundary from '../components/common/SectionErrorBoundary'
+import WorkUpdates from '../features/activity/WorkUpdates'
 import Documentation from '../features/documentation/Documentation'
 import Tasks from '../features/tasks/Tasks'
 import StudentTasks from '../features/student-tasks/StudentTasks'
@@ -26,6 +27,26 @@ function tabFromQuery(value: string | null): ProjectTab {
   if (value === 'teams') return 'Teams'
   if (value === 'documentation') return 'Documentation'
   return 'Overview'
+}
+
+function TeamRoster({ team }: { team: Team | null }) {
+  if (!team) return <p className="empty-state">No team assigned.</p>
+  return (
+    <section className="panel-card assigned-team-card">
+      <h2>{team.name}</h2>
+      <div className="table-scroll">
+        <table className="data-table" aria-label="Team members">
+          <thead><tr><th>Member</th><th>Role</th></tr></thead>
+          <tbody>{team.members.map((member) => (
+            <tr key={member.id}>
+              <td data-label="Member">{member.name}</td>
+              <td data-label="Role">{member.isLeader ? 'Team leader' : 'Member'}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </section>
+  )
 }
 
 function ProjectOverview({ context, assignedTeam, tasks, stories, sprints, onOpenTasks }: {
@@ -49,7 +70,7 @@ function ProjectOverview({ context, assignedTeam, tasks, stories, sprints, onOpe
       <SectionErrorBoundary section="Project summary">
         {/* Project totals and progress are derived from loaded story/task records; empty states remain valid when APIs return no records. */}
         <section className="project-overview-stats" aria-label="Project summary">
-          <div className="project-overview-stat"><span className="summary-stat-icon blue"><FileText size={18} /></span><span><strong>{stories.length}</strong><small>User stories</small></span></div>
+          {context.currentUser.role !== 'Student' && <div className="project-overview-stat"><span className="summary-stat-icon blue"><FileText size={18} /></span><span><strong>{stories.length}</strong><small>User stories</small></span></div>}
           <div className="project-overview-stat"><span className="summary-stat-icon amber"><Check size={18} /></span><span><strong>{tasks.length}</strong><small>Total tasks</small></span></div>
           <div className="project-overview-stat"><span className="summary-stat-icon lavender"><CircleDot size={18} /></span><span><strong>{completionPercent}%</strong><small>Complete</small></span></div>
         </section>
@@ -63,7 +84,7 @@ function ProjectOverview({ context, assignedTeam, tasks, stories, sprints, onOpe
             <div className="project-sprint-dates"><CalendarDays size={15} />{new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${activeSprint.startsAt}T00:00:00`))} – {new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${activeSprint.endsAt}T00:00:00`))}</div>
             <p className="project-sprint-goal">{activeSprint.goal || 'No sprint goal has been set.'}</p>
             <div className="project-progress"><div><span>{sprintComplete} of {sprintTasks.length} tasks complete</span><strong>{sprintProgress}%</strong></div><span className="progress-track"><i style={{ width: `${sprintProgress}%` }} /></span></div>
-          </> : <p className="empty-state">Create a sprint from Tasks to plan project work.</p>}
+          </> : <p className="empty-state">No active sprint yet.</p>}
         </section>
       </SectionErrorBoundary>
 
@@ -82,11 +103,7 @@ function ProjectOverview({ context, assignedTeam, tasks, stories, sprints, onOpe
       </SectionErrorBoundary>
 
       <SectionErrorBoundary section="Project activity">
-        {/* Activity entries come from workspace context and form the second column beside the sprint/progress cards. */}
-        <section className="panel-card activity-card project-recent-activity">
-          <div className="panel-heading"><div><h2>Recent work updates</h2><p className="muted">Latest updates from the workspace</p></div><ArrowUpRight size={18} /></div>
-          {context.activity.map((item) => <div className="activity-item" key={item.id}><span className={`activity-dot activity-dot-${item.tone}`} /><span><strong>{item.title}</strong><small>{item.description}</small></span><time>{item.dateLabel}</time></div>)}
-        </section>
+        <WorkUpdates context={context} />
       </SectionErrorBoundary>
     </div>
   )
@@ -132,7 +149,7 @@ export default function WorkspacePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [sharingProject, setSharingProject] = useState(false)
-  const tab = tabFromQuery(searchParams.get('tab'))
+  const requestedTab = tabFromQuery(searchParams.get('tab') ?? (searchParams.has('task') ? 'tasks' : null))
   const tabs: ProjectTab[] = ['Overview', 'User stories', 'Tasks', 'Teams', 'Documentation']
 
   const [query, setQuery] = useState('')
@@ -161,7 +178,9 @@ export default function WorkspacePage() {
       if (teamResult.data) setAssignedTeam(teamResult.data.assignedTeam)
       if (documentResult.data) setDocuments(documentResult.data)
       const taskResult = await getTaskBoard(workspaceResult.data.project.id)
-      const storyResult = await getStories(workspaceResult.data.project.id)
+      const storyResult = workspaceResult.data.currentUser.role === 'Student'
+        ? { data: [], error: null }
+        : await getStories(workspaceResult.data.project.id)
       if (!active) return
       if (taskResult.data) setTasks(taskResult.data.tasks)
       if (taskResult.data) setSprints(taskResult.data.sprints)
@@ -180,21 +199,25 @@ export default function WorkspacePage() {
     return () => window.removeEventListener('agile-task-board-updated', updateTaskBoard)
   }, [context, refreshTasks])
 
-  // Local testing only: ?student=<id> previews the student view
+  const user = context?.currentUser
+  const student = user?.role === 'Student'
+  const tab = student && requestedTab === 'User stories' ? 'Overview' : requestedTab
   const previewId = import.meta.env.DEV ? searchParams.get('student') : null
-  const isStudent = Boolean(previewId) || context?.currentUser.role === 'Student'
-
   const changeTab = (nextTab: ProjectTab) => {
-    setSearchParams(nextTab === 'Overview' ? {} : { tab: nextTab.toLowerCase().replace(' ', '-') })
+    setQuery('')
+    const next = new URLSearchParams()
+    if (nextTab !== 'Overview') next.set('tab', nextTab.toLowerCase().replace(' ', '-'))
+    if (previewId) next.set('student', previewId)
+    setSearchParams(next)
   }
-  if (isStudent && !loading && context) {
-    const userName = assignedTeam?.members.find((member) => member.id === previewId)?.name ?? context.currentUser.name
-    const keepPreview = (next: string) => setSearchParams(previewId ? { tab: next.toLowerCase(), student: previewId } : { tab: next.toLowerCase() })
+  if (student && !loading && context) {
+    const visible = tasks.filter((task) => task.assigneeId === user.id || isAvailableTask(task))
     return (
-      <StudentWorkspace project={context.project} teamName={assignedTeam?.name ?? 'Unassigned'} userName={userName} tab={tab} onTab={keepPreview} query={query} onQuery={setQuery}>
-        {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={tasks} stories={stories} sprints={sprints} onOpenTasks={() => keepPreview('Tasks')} />}
-        {tab === 'Tasks' && <StudentTasks projectId={context.project.id} user={context.currentUser} previewId={previewId} query={query} />}
-        {tab === 'Teams' && <WorkspaceTeams projectTitle={context.project.title} projectCode={context.project.code} onAssignmentChange={setAssignedTeam} />}
+      <StudentWorkspace project={context.project} teamName={assignedTeam?.name ?? 'Unassigned'} userName={user.name} tab={tab} onTab={changeTab} query={query} onQuery={setQuery}>
+        {error && tab !== 'Tasks' && <p className="inline-error" role="alert">{error}</p>}
+        {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={visible} stories={stories} sprints={sprints} onOpenTasks={() => changeTab('Tasks')} />}
+        {tab === 'Tasks' && <StudentTasks projectId={context.project.id} user={user} query={query} />}
+        {tab === 'Teams' && <TeamRoster team={assignedTeam} />}
         {tab === 'Documentation' && <Documentation />}
       </StudentWorkspace>
     )
@@ -234,7 +257,9 @@ export default function WorkspacePage() {
             {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={tasks} stories={stories} sprints={sprints} onOpenTasks={() => changeTab('Tasks')} />}
             {tab === 'User stories' && <UserStories project={context.project} />}
             {tab === 'Tasks' && <Tasks project={context.project} teamName={assignedTeam?.name} />}
-            {tab === 'Teams' && <WorkspaceTeams projectTitle={context.project.title} projectCode={context.project.code} onAssignmentChange={setAssignedTeam} />}
+            {tab === 'Teams' && (user?.role === 'Teacher'
+              ? <WorkspaceTeams projectTitle={context.project.title} projectCode={context.project.code} onAssignmentChange={setAssignedTeam} />
+              : <TeamRoster team={assignedTeam} />)}
             {tab === 'Documentation' && <SectionErrorBoundary section="Documentation tab"><Documentation /></SectionErrorBoundary>}
           </div>
           {sharingProject && <ShareProjectModal context={context} onClose={() => setSharingProject(false)} />}

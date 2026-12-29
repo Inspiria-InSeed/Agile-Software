@@ -2,15 +2,11 @@
 import { getWorkspaceContext } from './workspaceApi'
 import type { ApiResult, Documentation } from '../types'
 
-let documents: Documentation[] = [
-  { id: 'doc-1', title: 'Project Requirements.pdf', project: 'Agile Software', addedBy: 'Ananya Roy', uploadedAt: '21 Dec 2026', files: ['Project Requirements.pdf'] },
-  { id: 'doc-2', title: 'Sprint Plan.docx', project: 'Agile Software', addedBy: 'Priya Das', uploadedAt: '22 Dec 2026', files: ['Sprint Plan.docx'] },
-  { id: 'doc-3', title: 'UI Wireframes.pdf', project: 'Agile Software', addedBy: 'Soham Kundu', uploadedAt: '23 Dec 2026', files: ['UI Wireframes.pdf'] },
-]
+import { readBoard, withBoard } from './projectHistory'
 
 export async function getDocuments(): Promise<ApiResult<Documentation[]>> {
   try {
-    return { data: documents.map((document) => ({ ...document, files: [...document.files] })), error: null }
+    return { data: readBoard().documents.map((document) => ({ ...document, files: [...document.files] })), error: null }
   } catch (error) {
     return { data: null, error: error instanceof Error ? error.message : 'Unable to load documentation.' }
   }
@@ -30,8 +26,10 @@ export async function addDocumentation(title: string, files: string[], projectId
       uploadedAt: new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date()),
       files: [...files],
     }
-    documents = [document, ...documents]
-    return { data: document, error: null }
+    return withBoard((board) => {
+      board.documents.unshift(document)
+      return document
+    })
   } catch (error) {
     return { data: null, error: error instanceof Error ? error.message : 'Unable to add documentation.' }
   }

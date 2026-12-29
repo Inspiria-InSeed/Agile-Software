@@ -1,21 +1,11 @@
 // Sprint/task fixtures, persistence, and mutations are kept behind typed async API methods.
-import { getProjectTeamAssignment } from './teamsApi'
 import { getWorkspaceContext } from './workspaceApi'
 import type { ApiResult, AssigneeOption, Sprint, TaskItem, TaskStatus } from '../types'
 
-export const TASK_STATUS_LABELS = {
-  todo: 'To do',
-  inProgress: 'In progress',
-  inReview: 'In review',
-  complete: 'Complete',
-  changesRequested: 'Changes requested',
-} as const
+import { SPRINT_STATUS_LABELS, TASK_STATUS_LABELS } from './demoData'
+import { readBoard, withBoard } from './projectHistory'
 
-export const SPRINT_STATUS_LABELS = {
-  planned: 'Planned',
-  active: 'Active',
-  completed: 'Completed',
-} as const
+export { SPRINT_STATUS_LABELS, TASK_STATUS_LABELS }
 
 export interface TaskBoard {
   tasks: TaskItem[]
@@ -23,64 +13,14 @@ export interface TaskBoard {
   assignees: AssigneeOption[]
 }
 
-interface StoredTaskData {
-  tasks: TaskItem[]
-  sprints: Sprint[]
-}
-
-const storageKey = 'agile-software-task-board-v3'
-const boardFixture: StoredTaskData = {
-  sprints: [
-    {
-      id: 'sprint-1',
-      projectId: 'agile-software',
-      number: 1,
-      name: 'Sprint 1',
-      status: SPRINT_STATUS_LABELS.active,
-      startsAt: '2026-12-21',
-      endsAt: '2027-01-04',
-      goal: 'Deliver the first team workspace capabilities.',
-    },
-  ],
-  tasks: [
-    { id: 'task-5', key: 'AS-05', dueDate: '2026-12-29', projectId: 'agile-software', storyId: 'story-2', sprintId: 'sprint-1', title: 'Design teacher workspace', description: 'Design the teacher workspace with project creation, team availability and registered student count.', assigneeId: 'student-2', status: TASK_STATUS_LABELS.inProgress },
-    { id: 'task-9', key: 'AS-09', dueDate: '2026-12-31', projectId: 'agile-software', storyId: 'story-3', sprintId: 'sprint-1', title: 'Prepare demo wireframes', description: 'Prepare the wireframes for the demo.', assigneeId: 'student-2', status: TASK_STATUS_LABELS.todo },
-    { id: 'task-8', key: 'AS-08', dueDate: '2026-12-30', projectId: 'agile-software', storyId: 'story-1', sprintId: 'sprint-1', title: 'Prepare demo assets', description: 'Prepare sample screens and assets required for the product demo.', assigneeId: null, status: TASK_STATUS_LABELS.todo },
-    { id: 'task-10', key: 'AS-10', dueDate: '2026-12-31', projectId: 'agile-software', storyId: 'story-3', sprintId: 'sprint-1', title: 'Write test checklist', description: 'List the checks to run before the demo.', assigneeId: null, status: TASK_STATUS_LABELS.todo },
-  ],
-}
-
-function readBoard(): StoredTaskData {
-  const stored = localStorage.getItem(storageKey)
-  if (!stored) return { tasks: boardFixture.tasks.map((task) => ({ ...task })), sprints: boardFixture.sprints.map((sprint) => ({ ...sprint })) }
-  return JSON.parse(stored) as StoredTaskData
-}
-
-function saveBoard(board: StoredTaskData) {
-  localStorage.setItem(storageKey, JSON.stringify(board))
-}
-
-async function withBoard<T>(work: (board: StoredTaskData) => T): Promise<ApiResult<T>> {
-  try {
-    return { data: work(readBoard()), error: null }
-  } catch (error) {
-    return { data: null, error: error instanceof Error ? error.message : 'Unable to update task data.' }
-  }
-}
-
 export async function getTaskBoard(projectId: string): Promise<ApiResult<TaskBoard>> {
   try {
-    const [boardResult, teamResult] = await Promise.all([
-      withBoard((board) => board),
-      getProjectTeamAssignment(),
-    ])
-    if (boardResult.error || !boardResult.data) return { data: null, error: boardResult.error ?? 'Unable to load tasks.' }
-    if (teamResult.error || !teamResult.data) return { data: null, error: teamResult.error ?? 'Unable to load assignees.' }
-    const teamMembers = teamResult.data.assignedTeam?.members ?? []
+    const board = readBoard()
+    const teamMembers = board.teams.find((team) => team.id === board.teamId)?.members ?? []
     return {
       data: {
-        tasks: boardResult.data.tasks.filter((task) => task.projectId === projectId),
-        sprints: boardResult.data.sprints.filter((sprint) => sprint.projectId === projectId),
+        tasks: board.tasks.filter((task) => task.projectId === projectId),
+        sprints: board.sprints.filter((sprint) => sprint.projectId === projectId),
         assignees: teamMembers.map(({ id, name, email }) => ({ id, name, email })),
       },
       error: null,
@@ -107,16 +47,50 @@ export async function createTask(input: Omit<TaskItem, 'id' | 'key' | 'sprintId'
       status: TASK_STATUS_LABELS.todo,
     }
     board.tasks = [...board.tasks, task]
-    saveBoard(board)
     return task
   })
+}
+
+export function isAvailableTask(task: TaskItem) {
+  return task.assigneeId === null && task.status === TASK_STATUS_LABELS.todo
+}
+
+export type StudentTaskAction =
+  | { kind: 'claim' }
+  | { kind: 'status'; status: TaskStatus; previous: TaskStatus }
+
+// Resolve the actor again at save time. A stale screen must never overwrite an
+// assignment or submit a whole task object in place of a status change.
+export async function saveStudentTask(
+  projectId: string, taskId: string, expectedActor: string, action: StudentTaskAction,
+): Promise<ApiResult<TaskItem>> {
+  const workspace = await getWorkspaceContext(projectId)
+  const actor = workspace.data?.currentUser
+  if (!actor || actor.role !== 'Student' || actor.id !== expectedActor) {
+    return { data: null, error: workspace.error ?? 'Your team access changed. Reload this project.' }
+  }
+  return withBoard((board) => {
+    const task = board.tasks.find((item) => item.projectId === projectId && item.id === taskId)
+    if (!task) throw new Error('This task is no longer available.')
+    if (action.kind === 'claim') {
+      if (!isAvailableTask(task)) throw new Error('This task is no longer available to claim.')
+      task.assigneeId = actor.id
+    } else {
+      if (task.assigneeId !== actor.id) throw new Error('This task is no longer assigned to you.')
+      if (task.status !== action.previous) throw new Error('This task changed. Check its latest status and try again.')
+      if (!Object.values(TASK_STATUS_LABELS).includes(action.status) || action.status === TASK_STATUS_LABELS.changesRequested) {
+        throw new Error('Select a valid student status.')
+      }
+      task.status = action.status
+    }
+    return task
+  }, action.kind === 'claim' ? 'claim' : 'update')
 }
 
 export async function updateTask(task: TaskItem): Promise<ApiResult<TaskItem>> {
   return withBoard((board) => {
     if (!board.tasks.some((item) => item.id === task.id)) throw new Error('The selected task could not be found.')
     board.tasks = board.tasks.map((item) => item.id === task.id ? task : item)
-    saveBoard(board)
     return task
   })
 }
@@ -129,7 +103,6 @@ export async function cycleTaskStatus(taskId: string): Promise<ApiResult<TaskIte
     const index = statuses.indexOf(task.status)
     const updated = { ...task, status: statuses[(index + 1) % statuses.length] }
     board.tasks = board.tasks.map((item) => item.id === taskId ? updated : item)
-    saveBoard(board)
     return updated
   })
 }
@@ -140,7 +113,6 @@ export async function completeSprint(sprintId: string): Promise<ApiResult<Sprint
     if (!sprint) throw new Error('The active sprint could not be found.')
     const completed = { ...sprint, status: SPRINT_STATUS_LABELS.completed }
     board.sprints = board.sprints.map((item) => item.id === sprintId ? completed : item)
-    saveBoard(board)
     return completed
   })
 }
@@ -172,7 +144,6 @@ export async function createSprint(projectId: string, input: { name: string; goa
       goal: input.goal.trim(),
     }
     board.sprints = [...board.sprints, sprint]
-    saveBoard(board)
     return sprint
   })
 }
@@ -191,7 +162,6 @@ export async function startSprint(sprintId: string, selectedTaskIds: string[]): 
     })
     const active = { ...sprint, status: SPRINT_STATUS_LABELS.active }
     board.sprints = board.sprints.map((item) => item.id === sprintId ? active : item)
-    saveBoard(board)
     return active
   })
 }
@@ -208,7 +178,6 @@ export async function completeSprintAndMoveTasks(sprintId: string, targetSprintI
     board.tasks = board.tasks.map((task) => task.sprintId === sprintId && task.status !== TASK_STATUS_LABELS.complete
       ? { ...task, sprintId: targetSprintId }
       : task)
-    saveBoard(board)
     return completed
   })
 }
@@ -236,7 +205,6 @@ export async function createNextSprint(projectId: string, goal: string): Promise
       goal: goal.trim(),
     }
     board.sprints = [...board.sprints, next]
-    saveBoard(board)
     return next
   })
 }

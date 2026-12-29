@@ -18,6 +18,8 @@ function TaskStatus({ status }: { status: TaskItem['status'] }) {
 
 export default function UserStories({ project }: { project: ProjectMetadata }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const preview = import.meta.env.DEV ? searchParams.get('student') : null
+  const previewParams: Record<string, string> = preview ? { student: preview } : {}
   const [stories, setStories] = useState<UserStory[]>([])
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [assignees, setAssignees] = useState<AssigneeOption[]>([])
@@ -57,12 +59,12 @@ export default function UserStories({ project }: { project: ProjectMetadata }) {
   }, [query, stories])
 
   function openStory(story: UserStory) {
-    setSearchParams({ tab: 'user-stories', storyId: story.id })
+    setSearchParams({ ...previewParams, tab: 'user-stories', storyId: story.id })
   }
 
   function closeStory() {
     setCreateTaskOpen(false)
-    setSearchParams({ tab: 'user-stories' })
+    setSearchParams({ ...previewParams, tab: 'user-stories' })
   }
 
   function createTaskFor(story: UserStory) {

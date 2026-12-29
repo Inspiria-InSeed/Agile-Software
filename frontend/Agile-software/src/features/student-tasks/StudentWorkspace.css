@@ -15,7 +15,7 @@
 .sw-top label { display: flex; align-items: center; gap: .7em; width: 20.5em; height: 1.9em; padding: 0 .7em; border: 1px solid #aebbe0; border-radius: .4em; background: #f7f9ff; }
 .sw-top input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; }
 .sw-top label:focus-within { outline: 2px solid var(--brand); }
-.sw-top button { display: flex; border: 0; background: none; padding: 0; }
+.sw-top label { min-width: 0; }
 .sw-body { padding: 1.6em .85em 1em 1.05em; }
 .sw-project { display: flex; gap: 1.1em; }
 .sw-code { display: grid; place-items: center; flex: none; width: 2.9em; height: 2.8em; margin-top: .3em; border-radius: .35em; background: #033a9f; color: #fff; font-size: 1.48em; font-weight: 800; }
@@ -35,6 +35,7 @@
   .sw-side a { margin: 0; }
   .sw-user, .sw-crumb, .sw-top .sw-avatar { display: none; }
   .sw-top { padding: .6em 1em; gap: 1em; }
+  .sw-top:not(:has(label)) { display: none; }
   .sw-top label { flex: 1; width: auto; }
   .sw-code { display: none; }
   .sw-project > div { border: 0; padding: 0; }
