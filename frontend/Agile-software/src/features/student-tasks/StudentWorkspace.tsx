@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, CalendarDays, FileText, House, Search, Settings, SquareCheck, Users } from 'lucide-react'
+import { Bell, FileText, House, Search, Settings, SquareCheck, Users } from 'lucide-react'
 import type { ProjectMetadata } from '../../types'
 import './StudentWorkspace.css'
 
@@ -26,7 +26,6 @@ interface Props {
 
 export default function StudentWorkspace({ project, teamName, userName, tab, onTab, query, onQuery, children }: Props) {
   const initials = userName.split(' ').map((part) => part[0]).join('').slice(0, 2)
-  const created = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${project.createdAt}T00:00:00`))
 
   return (
     <div className="sw">
@@ -51,12 +50,7 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
             <span className="sw-code">{project.code}</span>
             <div>
               <h1>{project.title}</h1>
-              <p>{project.description}</p>
-              <div className="sw-meta">
-                <span className="sw-pill">{project.status}</span>
-                <span><CalendarDays />Created {created}</span>
-                <span><Users />{teamName}</span>
-              </div>
+              <p>{project.description} · {teamName}</p>
             </div>
           </div>
           <nav className="sw-tabs">

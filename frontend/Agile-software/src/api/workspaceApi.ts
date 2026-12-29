@@ -7,7 +7,7 @@ const workspaceFixture: Omit<WorkspaceContext, 'currentUser'> = {
     id: 'agile-software',
     code: 'AS',
     title: 'Agile Software',
-    description: 'Student project workspace for team collaboration.',
+    description: 'Student project workspace',
     status: 'In progress',
     createdAt: '2026-12-21',
   },
@@ -16,6 +16,11 @@ const workspaceFixture: Omit<WorkspaceContext, 'currentUser'> = {
     { id: 'activity-team', title: 'Team assigned', description: 'A team is now working on this project.', dateLabel: '22 Dec', tone: 'gold' },
     { id: 'activity-progress', title: 'Project is in progress', description: 'Work has started on the project.', dateLabel: 'Today', tone: 'green' },
   ],
+}
+
+export async function getProjects(): Promise<ApiResult<{ id: string; title: string }[]>> {
+  const { id, title } = workspaceFixture.project
+  return { data: [{ id, title }], error: null }
 }
 
 export async function getWorkspaceContext(projectId = workspaceFixture.project.id): Promise<ApiResult<WorkspaceContext>> {

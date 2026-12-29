@@ -101,6 +101,7 @@ export interface TaskItem {
   description: string
   assigneeId: string | null
   status: TaskStatus
+  dueDate?: string
 }
 
 export interface AssigneeOption {
