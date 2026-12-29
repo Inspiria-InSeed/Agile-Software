@@ -104,7 +104,7 @@ export default function AppShell({ children }: Props) {
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
           <NavLink to="/workspace" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><LayoutDashboard size={18} />Workspace</NavLink>
-          <NavLink to="/teams" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><Users size={18} />Teams</NavLink>
+          {userRole !== 'Student' && <NavLink to="/teams" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><Users size={18} />Teams</NavLink>}
           <NavLink to="/settings" onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `side-link${isActive ? ' active' : ''}`}><Settings size={18} />Settings</NavLink>
         </nav>
         <div className="sidebar-profile"><span className="avatar avatar-sidebar">{userInitials}</span><span><strong>{userName}</strong><small>{userRole}</small></span></div>

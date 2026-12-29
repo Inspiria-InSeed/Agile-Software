@@ -78,7 +78,7 @@ export interface UserStory {
   description: string
 }
 
-export type TaskStatus = 'To do' | 'In progress' | 'Complete'
+export type TaskStatus = 'To do' | 'In progress' | 'In review' | 'Complete' | 'Changes requested'
 
 export interface Sprint {
   id: string

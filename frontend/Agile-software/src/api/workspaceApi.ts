@@ -7,7 +7,7 @@ const workspaceFixture: Omit<WorkspaceContext, 'currentUser'> = {
     id: 'agile-software',
     code: 'AS',
     title: 'Agile Software',
-    description: 'Agile project management workspace for student teams.',
+    description: 'Student project workspace for team collaboration.',
     status: 'In progress',
     createdAt: '2026-12-21',
   },
