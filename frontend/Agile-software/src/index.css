@@ -781,10 +781,49 @@ body { font-weight: 500; }
 .story-data-table td:first-child, .story-data-table td:last-child { white-space: nowrap; }
 
 /* Task details, planning controls, and lifecycle dialogs share the same API-backed task state. */
-.task-details-drawer { width: min(430px, 100%); }
-.task-details-drawer .drawer-header { gap: 12px; }
-.task-details-drawer .drawer-header > div { display: grid; justify-items: start; gap: 10px; }
-.task-details-drawer .drawer-header h2 { margin: 0; font-size: 18px; }
+/* The selected task shares the workspace with the list. Keep both usable at tablet widths. */
+.task-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; min-width: 0; }
+.task-workspace.has-selection { grid-template-columns: minmax(0, 1fr) clamp(310px, 32%, 400px); }
+.task-panel-heading, .sprint-counts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.task-panel-heading { justify-content: space-between; }
+.task-panel-heading h2 { margin: 0; font-size: 20px; }
+.sprint-counts { margin-top: 14px; font-variant-numeric: tabular-nums; }
+.sprint-counts .task-status-pill { font-size: 12px; border-radius: 5px; }
+.sprint-summary-meta > span:first-child { flex-wrap: wrap; }
+.sprint-summary-meta strong { margin-left: auto; }
+.sprint-summary-top, .sprint-summary-actions, .task-toolbar, .task-scope-switch { flex-wrap: wrap; }
+.sprint-title-lockup, .task-scope-switch button, .sprint-summary-meta, .task-panel-heading { overflow-wrap: anywhere; min-width: 0; }
+.task-management-page { grid-template-columns: minmax(0, 1fr); }
+.task-data-table .task-title-button { white-space: normal; overflow-wrap: anywhere; min-width: 0; width: 100%; }
+.task-data-table .task-title-button small { white-space: nowrap; max-width: min(30vw, 420px); }
+.task-data-table .task-assignee { white-space: normal; overflow-wrap: anywhere; }
+.task-data-table tr[aria-current] { background: #f0f5ff; }
+.task-data-table tr[aria-current] td:first-child { box-shadow: inset 3px 0 var(--gold); }
+:root[data-theme='dark'] .task-data-table tr[aria-current] { background: #1c3154; }
+.task-details-panel { padding: 0; position: sticky; top: 84px; scroll-margin-top: 84px; overflow-wrap: anywhere; }
+.task-details-panel:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.task-details-panel .drawer-header > div { min-width: 0; }
+.task-details-panel .drawer-header button { flex-shrink: 0; font-size: 21px; }
+.task-details-panel .task-detail-meta a { color: var(--blue); }
+.task-details-panel .task-detail-meta a:hover { text-decoration: underline; }
+:root[data-theme='dark'] .task-details-panel .task-detail-meta a { color: #a9c2ff; }
+.task-details-panel .task-details-body section p { white-space: pre-wrap; font-size: 13px; }
+.task-details-panel .task-detail-meta > div { font-size: 12px; align-items: center; }
+.task-details-panel .task-detail-actions .button { padding-inline: 8px; }
+@media (max-width: 1050px) {
+  .task-workspace.has-selection { grid-template-columns: minmax(0, 1fr); }
+  .task-details-panel { grid-row: 1; position: static; }
+}
+@media (min-width: 1051px) {
+  .has-selection .task-list-card { padding-inline: 12px; }
+  .has-selection .task-data-table :is(th, td) { padding-inline: 7px; }
+  .has-selection .task-toolbar .search-field { min-width: 0; flex: 1 1 160px; }
+  .has-selection .task-toolbar .filter-control select { min-width: 115px; }
+  .has-selection .task-data-table .task-key-button { padding-inline: 2px; }
+}
+.task-details-panel .drawer-header { gap: 12px; }
+.task-details-panel .drawer-header > div { display: grid; justify-items: start; gap: 10px; }
+.task-details-panel .drawer-header h2 { margin: 0; font-size: 18px; }
 .task-details-body { display: grid; gap: 18px; padding: 20px 24px; }
 .task-details-body section { padding-bottom: 14px; border-bottom: 1px solid #edf0f5; }
 .task-details-body h3 { margin: 0 0 8px; color: #334155; font-size: 12px; }
@@ -916,7 +955,7 @@ body { font-weight: 500; }
   .story-row-actions .button { min-height: 30px; padding: 0 8px; }
   .planned-backlog-summary { align-items: flex-start; margin-right: 12px; margin-left: 12px; }
   .task-list-card .table-scroll { overflow-x: auto; }
-  .task-details-drawer .drawer-header { padding: 18px; }
+  .task-details-panel .drawer-header { padding: 18px; }
   .task-details-body { padding: 18px; }
   .unfinished-task-list > div { grid-template-columns: 44px minmax(0, 1fr); }
   .unfinished-task-list .task-status-pill { grid-column: 2; justify-self: start; }

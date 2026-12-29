@@ -56,7 +56,7 @@ function ProjectOverview({ context, assignedTeam, tasks, stories, sprints, onOpe
       <SectionErrorBoundary section="Project activity">
         {/* Sprint card uses the selected active sprint and its tasks, keeping dates and progress synchronized with task updates. */}
         <section className="panel-card project-sprint-card">
-          <div className="panel-heading"><div><h2>{activeSprint?.name ?? 'No active sprint'}</h2><p className="muted">{assignedTeam?.name ?? 'No team assigned'}</p></div>{activeSprint && <span className="sprint-state-badge active">{activeSprint.status}</span>}</div>
+          <div className="panel-heading"><div><h2>{activeSprint?.name ?? 'No active sprint'} {activeSprint && <span className="sprint-state-badge active">{activeSprint.status}</span>}</h2><p className="muted">{assignedTeam?.name ?? 'No team assigned'}</p></div>{activeSprint && <button type="button" className="button button-secondary" onClick={onOpenTasks}>Sprint details</button>}</div>
           {activeSprint ? <>
             <div className="project-sprint-dates"><CalendarDays size={15} />{new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${activeSprint.startsAt}T00:00:00`))} – {new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${activeSprint.endsAt}T00:00:00`))}</div>
             <p className="project-sprint-goal">{activeSprint.goal || 'No sprint goal has been set.'}</p>
@@ -140,6 +140,7 @@ export default function WorkspacePage() {
       return
     }
     setTasks(result.data.tasks)
+    setSprints(result.data.sprints)
   }, [])
 
   useEffect(() => {
@@ -211,7 +212,7 @@ export default function WorkspacePage() {
           <div className="project-tab-content">
             {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={tasks} stories={stories} sprints={sprints} onOpenTasks={() => changeTab('Tasks')} />}
             {tab === 'User stories' && <UserStories project={context.project} />}
-            {tab === 'Tasks' && <Tasks project={context.project} />}
+            {tab === 'Tasks' && <Tasks project={context.project} teamName={assignedTeam?.name} />}
             {tab === 'Teams' && <WorkspaceTeams projectTitle={context.project.title} projectCode={context.project.code} onAssignmentChange={setAssignedTeam} />}
             {tab === 'Documentation' && <SectionErrorBoundary section="Documentation tab"><Documentation /></SectionErrorBoundary>}
           </div>

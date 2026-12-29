@@ -1,6 +1,6 @@
 // Task board loads API state, derives filters/counts, and coordinates sprint/task mutations.
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, CalendarDays, Check, CircleDot, Pencil, UserRound, Users } from 'lucide-react'
 import { completeSprintAndMoveTasks, createSprint, cycleTaskStatus, getTaskBoard, SPRINT_STATUS_LABELS, startSprint, TASK_STATUS_LABELS, updateTask } from '../../api/tasksApi'
 import { getStories } from '../../api/storiesApi'
@@ -25,15 +25,18 @@ function statusClass(status: string) {
   return `task-status-${status.toLowerCase().replace(/\s+/g, '-')}`
 }
 
-function TaskEditorModal({ task, assignees, onClose, onSave }: {
+function statusLabel(status: TaskItem['status']) {
+  return status === TASK_STATUS_LABELS.complete ? 'Done' : status
+}
+
+function TaskEditorModal({ task, projectTitle, onClose, onSave }: {
   task: TaskItem
-  assignees: AssigneeOption[]
+  projectTitle: string
   onClose: () => void
   onSave: (task: TaskItem) => Promise<void>
 }) {
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
-  const [assigneeId, setAssigneeId] = useState(task.assigneeId ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -43,7 +46,7 @@ function TaskEditorModal({ task, assignees, onClose, onSave }: {
     setBusy(true)
     setError('')
     try {
-      await onSave({ ...task, title: title.trim(), description: description.trim(), assigneeId: assigneeId || null })
+      await onSave({ ...task, title: title.trim(), description: description.trim() })
       onClose()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to update the task.')
@@ -54,21 +57,16 @@ function TaskEditorModal({ task, assignees, onClose, onSave }: {
 
   return (
     <SectionErrorBoundary section="Task details dialog">
-      <Modal title="Edit task" subtitle={`${task.key} · ${task.title}`} onClose={onClose} labelledBy="tasks-edit-title">
+      <Modal title="Edit task" subtitle={`${task.key} · ${projectTitle}`} onClose={onClose} labelledBy="tasks-edit-title">
         <form className="modal-body" onSubmit={(event) => void submit(event)}>
           <label className="field-label" htmlFor="tasks-edit-task-title">Task title <span className="required-mark">*</span></label>
           <input id="tasks-edit-task-title" className="text-input" value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={160} autoFocus />
           <label className="field-label" htmlFor="tasks-edit-task-description">Description</label>
           <textarea id="tasks-edit-task-description" className="text-input task-description-input" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} />
-          <label className="field-label" htmlFor="tasks-edit-task-assignee">Assignee</label>
-          <select id="tasks-edit-task-assignee" className="text-input" value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)}>
-            <option value="">Unassigned</option>
-            {assignees.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}
-          </select>
           {error && <p className="inline-error" role="alert">{error}</p>}
           <footer className="modal-footer">
             <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="button button-primary" disabled={!title.trim() || busy}>{busy ? 'Saving...' : 'Save task'}</button>
+            <button type="submit" className="button button-primary" disabled={!title.trim() || busy}>{busy ? 'Saving...' : 'Save changes'}</button>
           </footer>
         </form>
       </Modal>
@@ -76,38 +74,66 @@ function TaskEditorModal({ task, assignees, onClose, onSave }: {
   )
 }
 
-function TaskDetailsDrawer({ task, assignees, sprint, story, onClose, onEdit, onReassign, onMove }: {
+function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onEdit, onReassign, onMove }: {
   task: TaskItem
   assignees: AssigneeOption[]
   sprint: Sprint | null
-  story: string | null
+  story?: { id: string; key: string; title: string }
   onClose: () => void
   onEdit: () => void
   onReassign: () => void
   onMove: () => void
 }) {
   const assignee = assignees.find((item) => item.id === task.assigneeId)
+  const panel = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true })
+    panel.current?.scrollIntoView({ block: 'nearest' })
+  }, [task.id])
+
   return (
-    <SectionErrorBoundary section="Task details drawer">
-      {/* A responsive right-side drawer keeps the task list visible while exposing the selected task's live API data. */}
-      <div className="drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-        <aside className="details-drawer task-details-drawer" role="dialog" aria-modal="true" aria-labelledby="task-details-title">
-          <header className="drawer-header"><div><span className="task-key-button">{task.key}</span><h2 id="task-details-title">{task.title}</h2><span className={`task-status-pill ${statusClass(task.status)}`}><CircleDot size={13} />{task.status}</span></div><button type="button" className="icon-button" aria-label="Close task details" onClick={onClose}>×</button></header>
-          <div className="task-details-body">
-            <section><h3>Description</h3><p>{task.description || 'No description has been added.'}</p></section>
-            <dl className="task-detail-meta">
-              <div><dt>Assignee</dt><dd>{assignee?.name ?? 'Unassigned'}</dd></div>
-              <div><dt>Sprint</dt><dd>{sprint?.name ?? 'Project backlog'}</dd></div>
-              <div><dt>User story</dt><dd>{story ?? 'Not linked'}</dd></div>
-            </dl>
-            <div className="task-detail-actions">
-              <button type="button" className="button button-secondary" onClick={onEdit}><Pencil size={14} />Edit task</button>
-              <button type="button" className="button button-secondary" onClick={onReassign}><Users size={14} />Reassign</button>
-              <button type="button" className="button button-secondary task-move-action" onClick={onMove}><ArrowRight size={14} />Move task</button>
-            </div>
+    <SectionErrorBoundary section="Task details">
+      <aside ref={panel} tabIndex={-1} className="panel-card task-details-panel"
+        aria-labelledby="task-details-title"
+        onKeyDown={(event) => { if (event.key === 'Escape') onClose() }}>
+        <header className="drawer-header">
+          <div>
+            <span className="task-key-button">{task.key}</span>
+            <h2 id="task-details-title">{task.title}</h2>
+            <span className={`task-status-pill ${statusClass(task.status)}`}>
+              <CircleDot size={13} />{statusLabel(task.status)}
+            </span>
           </div>
-        </aside>
-      </div>
+          <button type="button" className="icon-button" aria-label="Close task details" onClick={onClose}>×</button>
+        </header>
+        <div className="task-details-body">
+          <section>
+            <h3>Description</h3>
+            <p>{task.description || 'No description has been added.'}</p>
+          </section>
+          <dl className="task-detail-meta">
+            <div>
+              <dt>Assignee</dt>
+              <dd>{assignee ? <span className="task-assignee">
+                <span className="avatar avatar-small">{initials(assignee.name)}</span>{assignee.name}
+              </span> : 'Unassigned'}</dd>
+            </div>
+            <div><dt>Sprint</dt><dd>{sprint?.name ?? 'Project backlog'}</dd></div>
+            <div>
+              <dt>User story</dt>
+              <dd>{story ? (
+                <Link to={`?tab=user-stories&storyId=${encodeURIComponent(story.id)}`}>{story.key} · {story.title}</Link>
+              ) : 'Not linked'}</dd>
+            </div>
+          </dl>
+          <div className="task-detail-actions">
+            <button type="button" className="button button-secondary" onClick={onEdit}><Pencil size={14} />Edit task</button>
+            <button type="button" className="button button-secondary" onClick={onReassign}><Users size={14} />{assignee ? 'Reassign' : 'Assign'}</button>
+            <button type="button" className="button button-secondary task-move-action" onClick={onMove}><ArrowRight size={14} />Move task</button>
+          </div>
+        </div>
+      </aside>
     </SectionErrorBoundary>
   )
 }
@@ -141,7 +167,7 @@ function ReassignTaskModal({ task, assignees, onClose, onSave }: {
   return (
     <SectionErrorBoundary section="Reassign task dialog">
       {/* Search and radio selection are scoped to the team members supplied by the task board API. */}
-      <Modal title="Reassign task" subtitle={`${task.key} · ${task.title}`} onClose={onClose} labelledBy="tasks-reassign-title" className="reassign-task-modal">
+      <Modal title={currentAssignee ? 'Reassign task' : 'Assign task'} subtitle={`${task.key} · ${task.title}`} onClose={onClose} labelledBy="tasks-reassign-title" className="reassign-task-modal">
         <div className="modal-body">
           <div className="current-assignee"><span>Current assignee</span><strong>{currentAssignee ? <><span className="avatar avatar-small">{initials(currentAssignee.name)}</span>{currentAssignee.name}</> : <><UserRound size={16} />Unassigned</>}</strong></div>
           <div className="reassign-search"><SearchInput id="tasks-assignee-search" value={query} onChange={setQuery} placeholder="Search team members" /></div>
@@ -254,7 +280,7 @@ function CompleteSprintModal({ sprint, tasks, plannedSprint, onClose, onConfirm 
   onClose: () => void
   onConfirm: (destinationId: string | null) => Promise<void>
 }) {
-  const [destination, setDestination] = useState(plannedSprint?.id ?? '')
+  const [destination, setDestination] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const unfinished = tasks.filter((task) => task.sprintId === sprint.id && task.status !== TASK_STATUS_LABELS.complete)
@@ -322,7 +348,9 @@ function MoveTaskModal({ task, destinations, onClose, onConfirm }: {
   )
 }
 
-function TaskTable({ tasks, assignees, hasActiveSprint, onOpen, onCycleStatus, onMove }: {
+function TaskTable({ tasks, assignees, selectedId, hasActiveSprint, onOpen, onEdit, onCycleStatus, onMove }: {
+  selectedId?: string
+  onEdit: (task: TaskItem) => void
   tasks: TaskItem[]
   assignees: AssigneeOption[]
   hasActiveSprint: boolean
@@ -335,18 +363,18 @@ function TaskTable({ tasks, assignees, hasActiveSprint, onOpen, onCycleStatus, o
     <SectionErrorBoundary section="Tasks table">
       <div className="table-scroll" role="region" aria-label="Tasks" tabIndex={0}>
         <table className="data-table task-data-table">
-          <thead><tr><th>Key</th><th>Task</th><th>Assignee</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>Key</th><th>Task</th>{!selectedId && <th>Assignee</th>}<th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {tasks.map((task) => {
               const assignee = task.assigneeId ? assigneeById.get(task.assigneeId) : undefined
               return (
-                <tr key={task.id}>
+                <tr key={task.id} aria-current={task.id === selectedId ? "true" : undefined}>
                   <td data-label="Key"><button type="button" className="task-key-button" onClick={() => onOpen(task)}>{task.key}</button></td>
-                  <td data-label="Task"><button type="button" className="task-title-button" onClick={() => onOpen(task)}><strong>{task.title}</strong><small>{task.description}</small></button></td>
-                  <td data-label="Assignee">{assignee ? <span className="task-assignee"><span className="avatar avatar-small">{initials(assignee.name)}</span><span>{assignee.name}</span></span> : <span className="task-unassigned"><UserRound size={14} />Unassigned</span>}</td>
-                  <td data-label="Status"><button type="button" className={`task-status-pill ${statusClass(task.status)}`} aria-label={`Change status for ${task.key}; current status ${task.status}`} onClick={() => onCycleStatus(task)}>{task.status}<CircleDot size={13} /></button></td>
+                  <td data-label="Task"><button type="button" className="task-title-button" onClick={() => onOpen(task)}><strong>{task.title}</strong>{!selectedId && <small>{task.description}</small>}</button></td>
+                  {!selectedId && <td data-label="Assignee">{assignee ? <span className="task-assignee"><span className="avatar avatar-small">{initials(assignee.name)}</span><span>{assignee.name}</span></span> : <span className="task-unassigned"><UserRound size={14} />Unassigned</span>}</td>}
+                  <td data-label="Status"><button type="button" className={`task-status-pill ${statusClass(task.status)}`} aria-label={`Change status for ${task.key}; current status ${statusLabel(task.status)}`} onClick={() => onCycleStatus(task)}>{statusLabel(task.status)}<CircleDot size={13} /></button></td>
                   <td data-label="Actions"><SectionErrorBoundary section={`Actions for ${task.key}`}><ActionMenu label={`Actions for ${task.key}`} actions={[
-                    { label: 'Edit task', onSelect: () => onOpen(task) },
+                    { label: 'Edit task', onSelect: () => onEdit(task) },
                     task.sprintId
                       ? { label: 'Move to backlog', onSelect: () => onMove(task, null) }
                       : hasActiveSprint ? { label: 'Add to active sprint', onSelect: () => onMove(task, '__active_sprint__') } : null,
@@ -362,13 +390,14 @@ function TaskTable({ tasks, assignees, hasActiveSprint, onOpen, onCycleStatus, o
   )
 }
 
-export default function Tasks({ project }: { project: ProjectMetadata }) {
+export default function Tasks({ project, teamName }: { project: ProjectMetadata; teamName?: string }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [sprints, setSprints] = useState<Sprint[]>([])
   const [assignees, setAssignees] = useState<AssigneeOption[]>([])
   const [stories, setStories] = useState<Array<{ id: string; key: string; title: string }>>([])
-  const [scope, setScope] = useState<TaskScope>('sprint')
+  const [requestedScope, setScope] = useState<TaskScope>('sprint')
+  const lastTrigger = useRef<HTMLElement | null>(null)
   const [query, setQuery] = useState('')
   const [assigneeFilter, setAssigneeFilter] = useState('all')
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null)
@@ -393,6 +422,7 @@ export default function Tasks({ project }: { project: ProjectMetadata }) {
     setError('')
     setTasks(result.data.tasks)
     setSprints(result.data.sprints)
+    window.dispatchEvent(new CustomEvent('agile-task-board-updated'))
     setAssignees(result.data.assignees)
     const planned = result.data.sprints.find((sprint) => sprint.status === SPRINT_STATUS_LABELS.planned)
     if (planned) {
@@ -425,11 +455,20 @@ export default function Tasks({ project }: { project: ProjectMetadata }) {
 
   const activeSprint = sprints.find((sprint) => sprint.status === SPRINT_STATUS_LABELS.active) ?? null
   const plannedSprint = sprints.filter((sprint) => sprint.status === SPRINT_STATUS_LABELS.planned).sort((left, right) => right.number - left.number)[0] ?? null
+  // Links from the dashboard can point to a task outside the current sprint.
+  let scope = requestedScope
+  if (selectedTask && requestedScope !== 'planned') {
+    if (selectedTask.sprintId === null) scope = 'backlog'
+    else if (selectedTask.sprintId === plannedSprint?.id) scope = 'planned'
+    else scope = 'sprint'
+  }
   const showPlanning = !!plannedSprint && (scope === 'planned' || !activeSprint)
   const displayedSprint = showPlanning ? plannedSprint : activeSprint
   const sprintTasks = tasks.filter((task) => task.sprintId === activeSprint?.id)
   const backlogTasks = tasks.filter((task) => task.sprintId === null)
   const visibleScope = scope === 'sprint' && activeSprint ? sprintTasks : backlogTasks
+  const todoCount = sprintTasks.filter((task) => task.status === TASK_STATUS_LABELS.todo).length
+  const inProgressCount = sprintTasks.filter((task) => task.status === TASK_STATUS_LABELS.inProgress).length
   const completionCount = sprintTasks.filter((task) => task.status === TASK_STATUS_LABELS.complete).length
   const progress = sprintTasks.length ? Math.min(100, Math.max(0, Math.round(completionCount / sprintTasks.length * 100))) : 0
   const usedAssigneeIds = new Set(tasks.flatMap((task) => task.assigneeId ? [task.assigneeId] : []))
@@ -447,11 +486,19 @@ export default function Tasks({ project }: { project: ProjectMetadata }) {
   const filteredPlanningTasks = planningTasks.filter((task) => `${task.key} ${task.title} ${task.description}`.toLowerCase().includes(query.trim().toLowerCase()))
 
   function openTask(task: TaskItem) {
-    setSearchParams({ tab: 'tasks', task: task.id })
+    lastTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setSearchParams({ tab: 'tasks', task: task.id }, { replace: !!selectedTask })
   }
 
   function closeTaskDetails() {
-    setSearchParams({ tab: 'tasks' })
+    setScope(scope)
+    setSearchParams({ tab: 'tasks' }, { replace: true })
+    requestAnimationFrame(() => lastTrigger.current?.focus())
+  }
+
+  function switchScope(next: TaskScope) {
+    if (selectedTask) setSearchParams({ tab: 'tasks' }, { replace: true })
+    setScope(next)
   }
 
   async function update(task: TaskItem) {
@@ -469,6 +516,7 @@ export default function Tasks({ project }: { project: ProjectMetadata }) {
       return
     }
     setTasks((current) => current.map((item) => item.id === task.id ? result.data! : item))
+    window.dispatchEvent(new CustomEvent('agile-task-board-updated'))
   }
 
   async function moveTask(task: TaskItem, targetSprintId: string | null) {
@@ -497,7 +545,7 @@ export default function Tasks({ project }: { project: ProjectMetadata }) {
     if (!plannedSprint) return
     const result = await startSprint(plannedSprint.id, selectedTaskIds)
     if (result.error || !result.data) throw new Error(result.error ?? 'Unable to start the sprint.')
-    setScope('sprint')
+    switchScope('sprint')
     await reload()
   }
 
@@ -515,7 +563,7 @@ export default function Tasks({ project }: { project: ProjectMetadata }) {
       : [...current, taskId])
   }
 
-  const selectedSprintLabel = activeSprint ? `${activeSprint.name} (${sprintTasks.length})` : 'Project backlog'
+  const selectedSprintLabel = activeSprint && `${activeSprint.name} (${sprintTasks.length})`
   const taskSprint = selectedTask ? sprints.find((sprint) => sprint.id === selectedTask.sprintId) ?? null : null
   const taskStory = selectedTask?.storyId ? stories.find((story) => story.id === selectedTask.storyId) : undefined
   const moveDestinations = [
@@ -527,78 +575,105 @@ export default function Tasks({ project }: { project: ProjectMetadata }) {
   return (
     <SectionErrorBoundary section="Tasks feature">
       <div className="task-management-page">
-        {/* Sprint overview shows the active lifecycle action, or a planned-sprint start/create action when no sprint is active. */}
-        <section className="panel-card sprint-summary-card">
-          <div className="sprint-summary-top">
-            <div className="sprint-title-lockup">
-              <span className="sprint-icon"><CalendarDays size={19} /></span>
-              <div><p className="eyebrow">{displayedSprint?.status === SPRINT_STATUS_LABELS.active ? 'CURRENT SPRINT' : displayedSprint ? 'PLANNED SPRINT' : 'SPRINT PLANNING'}</p><h2>{displayedSprint?.name ?? 'No sprint planned'}</h2></div>
-            </div>
-            <div className="sprint-summary-actions">
-              {displayedSprint && <span className={`sprint-state-badge${displayedSprint.status === SPRINT_STATUS_LABELS.active ? ' active' : ''}`}>{displayedSprint.status}</span>}
-              {displayedSprint?.status === SPRINT_STATUS_LABELS.planned && activeSprint && <button type="button" className="button button-secondary" onClick={() => setScope('sprint')}>View current sprint</button>}
-              {displayedSprint?.status === SPRINT_STATUS_LABELS.planned && !activeSprint && <button type="button" className="button button-primary" onClick={() => setStartingSprint(true)}>Start sprint</button>}
-              {activeSprint && displayedSprint?.id === activeSprint.id && <button type="button" className="button button-primary" onClick={() => setCompletingSprint(true)}><Check size={14} />Complete sprint</button>}
-              {activeSprint && displayedSprint?.id === activeSprint.id && !plannedSprint && <button type="button" className="button button-secondary" onClick={() => setCreatingSprint(true)}>Plan next sprint</button>}
-              {activeSprint && displayedSprint?.id === activeSprint.id && plannedSprint && <button type="button" className="button button-secondary" onClick={() => setScope('planned')}>Plan {plannedSprint.name}</button>}
-              {!activeSprint && !plannedSprint && <button type="button" className="button button-primary" onClick={() => setCreatingSprint(true)}>Create sprint</button>}
-            </div>
-          </div>
-          {displayedSprint ? (
-            <>
-              <div className="sprint-summary-meta">
-                <span><CalendarDays size={14} />{dateLabel(displayedSprint.startsAt)} – {dateLabel(displayedSprint.endsAt)}</span>
-                <span>{displayedSprint.goal || 'No sprint goal has been set.'}</span>
+        {/* A compact header leaves room for the task panel while inspecting work. */}
+        {selectedTask && !showPlanning ? (
+          <header className="task-panel-heading">
+            <h2>Tasks</h2>
+            <span className={`sprint-state-badge${taskSprint?.status === SPRINT_STATUS_LABELS.active ? ' active' : ''}`}>
+              {taskSprint ? `${taskSprint.name} · ${taskSprint.status}` : 'Project backlog'}
+            </span>
+          </header>
+        ) : (
+          <section className="panel-card sprint-summary-card">
+            <div className="sprint-summary-top">
+              <div className="sprint-title-lockup">
+                <span className="sprint-icon"><CalendarDays size={19} /></span>
+                <div><p className="eyebrow">{displayedSprint?.status === SPRINT_STATUS_LABELS.active ? 'CURRENT SPRINT' : displayedSprint ? 'PLANNED SPRINT' : 'SPRINT PLANNING'}</p><h2>{displayedSprint?.name ?? 'No sprint planned'}</h2></div>
               </div>
-              {displayedSprint.status === SPRINT_STATUS_LABELS.active && <>
-                <div className="sprint-progress-copy"><span>{completionCount} of {sprintTasks.length} tasks complete</span><strong>{progress}%</strong></div>
-                <div className="progress-track sprint-progress-track" role="progressbar" aria-label="Sprint completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><i style={{ width: `${progress}%` }} /></div>
-              </>}
-              {displayedSprint.status === SPRINT_STATUS_LABELS.planned && activeSprint && <p className="muted sprint-empty-copy">Complete {activeSprint.name} before starting this sprint.</p>}
-            </>
-          ) : <p className="muted sprint-empty-copy">Create a sprint to select backlog tasks and plan the next work period.</p>}
-        </section>
+              <div className="sprint-summary-actions">
+                {displayedSprint && <span className={`sprint-state-badge${displayedSprint.status === SPRINT_STATUS_LABELS.active ? ' active' : ''}`}>{displayedSprint.status}</span>}
+                {displayedSprint?.status === SPRINT_STATUS_LABELS.planned && activeSprint && <button type="button" className="button button-secondary" onClick={() => switchScope('sprint')}>View current sprint</button>}
+                {displayedSprint?.status === SPRINT_STATUS_LABELS.planned && !activeSprint && <button type="button" className="button button-primary" onClick={() => setStartingSprint(true)}>Start sprint</button>}
+                {activeSprint && displayedSprint?.id === activeSprint.id && <button type="button" className="button button-primary" onClick={() => setCompletingSprint(true)}><Check size={14} />Complete sprint</button>}
+                {activeSprint && displayedSprint?.id === activeSprint.id && !plannedSprint && <button type="button" className="button button-secondary" onClick={() => setCreatingSprint(true)}>Plan next sprint</button>}
+                {activeSprint && displayedSprint?.id === activeSprint.id && plannedSprint && <button type="button" className="button button-secondary" onClick={() => switchScope('planned')}>Plan {plannedSprint.name}</button>}
+                {!activeSprint && !plannedSprint && <button type="button" className="button button-primary" onClick={() => setCreatingSprint(true)}>Create sprint</button>}
+              </div>
+            </div>
+            {displayedSprint ? (
+              <>
+                <div className="sprint-summary-meta">
+                  <span><CalendarDays size={14} />{dateLabel(displayedSprint.startsAt)} – {dateLabel(displayedSprint.endsAt)}{teamName && <strong>{teamName}</strong>}</span>
+                  <span>{displayedSprint.goal || 'No sprint goal has been set.'}</span>
+                </div>
+                {displayedSprint.status === SPRINT_STATUS_LABELS.active && <>
+                  <div className="sprint-progress-copy"><span>{completionCount} of {sprintTasks.length} tasks complete</span><strong>{progress}%</strong></div>
+                  <div className="progress-track sprint-progress-track" role="progressbar" aria-label="Sprint completion" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><i style={{ width: `${progress}%` }} /></div>
+                  <div className="sprint-counts" role="status" aria-label="Sprint task counts">
+                    <span className="task-status-pill task-status-to-do">{todoCount} to do</span>
+                    <span className="task-status-pill task-status-in-progress">{inProgressCount} in progress</span>
+                    <span className="task-status-pill task-status-complete">{completionCount} done</span>
+                  </div>
+                </>}
+                {displayedSprint.status === SPRINT_STATUS_LABELS.planned && activeSprint && <p className="muted sprint-empty-copy">Complete {activeSprint.name} before starting this sprint.</p>}
+              </>
+            ) : <p className="muted sprint-empty-copy">Create a sprint to select backlog tasks and plan the next work period.</p>}
+          </section>
+        )}
 
         {error && <p className="inline-error" role="alert">{error}</p>}
-        <section className="panel-card task-list-card">
-          {/* Planned sprint checkboxes select task IDs; the API applies those assignments only after confirmation. */}
-          {showPlanning && plannedSprint ? <>
-            <div className="planned-backlog-summary"><div><strong>Plan sprint backlog</strong><p>Checked tasks go into {plannedSprint.name}. The rest stay in the backlog.</p></div><strong>{selectedTaskIds.length} selected</strong></div>
-            <div className="table-toolbar task-toolbar"><SearchInput id="tasks-planning-search" value={query} onChange={setQuery} placeholder={workspaceLabels.tasksSearch} /></div>
-            {loading ? <p className="empty-state" role="status">Loading tasks...</p> : <div className="table-scroll" role="region" aria-label="Sprint planning backlog" tabIndex={0}>
-              <table className="data-table task-data-table planning-task-table">
-                <thead><tr><th><span className="sr-only">Select</span></th><th>Key</th><th>Task</th><th>Assignee</th></tr></thead>
-                <tbody>{filteredPlanningTasks.map((task) => {
-                  const assignee = assignees.find((item) => item.id === task.assigneeId)
-                  return <tr key={task.id}><td data-label="Select"><input type="checkbox" aria-label={`Add ${task.key} to ${plannedSprint.name}`} checked={selectedTaskIds.includes(task.id)} onChange={() => togglePlannedTask(task.id)} /></td><td data-label="Key"><button type="button" className="task-key-button" onClick={() => openTask(task)}>{task.key}</button></td><td data-label="Task"><button type="button" className="task-title-button" onClick={() => openTask(task)}><strong>{task.title}</strong><small>{task.description}</small></button></td><td data-label="Assignee">{assignee?.name ?? <span className="task-unassigned"><UserRound size={14} />Unassigned</span>}</td></tr>
-                })}</tbody>
-              </table>
-              {!filteredPlanningTasks.length && <p className="empty-state roomy">No backlog tasks are available to plan.</p>}
-            </div>}
-          </> : <>
-          <div className="task-scope-switch" role="group" aria-label="Task scope">
-            <button type="button" aria-pressed={scope === 'sprint'} className={scope === 'sprint' ? 'active' : ''} onClick={() => setScope('sprint')}>{selectedSprintLabel}</button>
-            <button type="button" aria-pressed={scope === 'backlog'} className={scope === 'backlog' ? 'active' : ''} onClick={() => setScope('backlog')}>Backlog ({backlogTasks.length})</button>
-            {activeSprint && plannedSprint && <button type="button" aria-pressed={scope === 'planned'} className={scope === 'planned' ? 'active' : ''} onClick={() => setScope('planned')}>{plannedSprint.name} backlog</button>}
-          </div>
-          <div className="table-toolbar task-toolbar">
-            <SearchInput id="tasks-search" value={query} onChange={setQuery} placeholder={workspaceLabels.tasksSearch} />
-            <label className="filter-control">
-              <span>Assignee</span>
-              <select aria-label="Filter tasks by assignee" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)}>
-                <option value="all">All assignees</option>
-                <option value="unassigned">Unassigned</option>
-                {visibleAssignees.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}
-              </select>
-            </label>
-          </div>
-          {loading ? <p className="empty-state" role="status">Loading tasks...</p> : (
-            <TaskTable tasks={filteredTasks} assignees={assignees} hasActiveSprint={!!activeSprint} onOpen={openTask} onCycleStatus={(task) => void cycleStatus(task)} onMove={(task, sprintId) => void moveTask(task, sprintId)} />
+        <div className={selectedTask ? 'task-workspace has-selection' : 'task-workspace'}>
+          <section className="panel-card task-list-card">
+            {/* Planned sprint checkboxes select task IDs; the API applies those assignments only after confirmation. */}
+            {showPlanning && plannedSprint ? <>
+              <div className="planned-backlog-summary"><div><strong>Plan sprint backlog</strong><p>Checked tasks go into {plannedSprint.name}. The rest stay in the backlog.</p></div><strong>{selectedTaskIds.length} selected</strong></div>
+              <div className="table-toolbar task-toolbar"><SearchInput id="tasks-planning-search" value={query} onChange={setQuery} placeholder={workspaceLabels.tasksSearch} /></div>
+              {loading ? <p className="empty-state" role="status">Loading tasks...</p> : <div className="table-scroll" role="region" aria-label="Sprint planning backlog" tabIndex={0}>
+                <table className="data-table task-data-table planning-task-table">
+                  <thead><tr><th><span className="sr-only">Select</span></th><th>Key</th><th>Task</th><th>Assignee</th></tr></thead>
+                  <tbody>{filteredPlanningTasks.map((task) => {
+                    const assignee = assignees.find((item) => item.id === task.assigneeId)
+                    return <tr key={task.id} aria-current={task.id === selectedTask?.id ? "true" : undefined}><td data-label="Select"><input type="checkbox" aria-label={`Add ${task.key} to ${plannedSprint.name}`} checked={selectedTaskIds.includes(task.id)} onChange={() => togglePlannedTask(task.id)} /></td><td data-label="Key"><button type="button" className="task-key-button" onClick={() => openTask(task)}>{task.key}</button></td><td data-label="Task"><button type="button" className="task-title-button" onClick={() => openTask(task)}><strong>{task.title}</strong>{!selectedTask && <small>{task.description}</small>}</button></td><td data-label="Assignee">{assignee?.name ?? <span className="task-unassigned"><UserRound size={14} />Unassigned</span>}</td></tr>
+                  })}</tbody>
+                </table>
+                {!filteredPlanningTasks.length && <p className="empty-state roomy">No backlog tasks are available to plan.</p>}
+              </div>}
+            </> : <>
+              <div className="task-scope-switch" role="group" aria-label="Task scope">
+                {activeSprint && <button type="button" aria-pressed={scope === 'sprint'} className={scope === 'sprint' ? 'active' : ''} onClick={() => switchScope('sprint')}>{selectedSprintLabel}</button>}
+                <button type="button" aria-pressed={!activeSprint || scope === 'backlog'} className={!activeSprint || scope === 'backlog' ? 'active' : ''} onClick={() => switchScope('backlog')}>Backlog ({backlogTasks.length})</button>
+                {activeSprint && plannedSprint && <button type="button" aria-pressed={scope === 'planned'} className={scope === 'planned' ? 'active' : ''} onClick={() => switchScope('planned')}>{plannedSprint.name} backlog</button>}
+              </div>
+              <div className="table-toolbar task-toolbar">
+                <SearchInput id="tasks-search" value={query} onChange={setQuery} placeholder={workspaceLabels.tasksSearch} />
+                <label className="filter-control">
+                  <span>Assignee</span>
+                  <select aria-label="Filter tasks by assignee" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)}>
+                    <option value="all">All assignees</option>
+                    <option value="unassigned">Unassigned</option>
+                    {visibleAssignees.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}
+                  </select>
+                </label>
+              </div>
+              {loading ? <p className="empty-state" role="status">Loading tasks...</p> : (
+                <TaskTable selectedId={selectedTask?.id} onEdit={setEditingTask} tasks={filteredTasks} assignees={assignees} hasActiveSprint={!!activeSprint} onOpen={openTask} onCycleStatus={(task) => void cycleStatus(task)} onMove={(task, sprintId) => void moveTask(task, sprintId)} />
+              )}
+            </>}
+          </section>
+          {selectedTask && (
+            <TaskDetailsPanel
+              task={selectedTask}
+              assignees={assignees}
+              sprint={taskSprint}
+              story={taskStory}
+              onClose={closeTaskDetails}
+              onEdit={() => setEditingTask(selectedTask)}
+              onReassign={() => setReassigningTask(selectedTask)}
+              onMove={() => setMovingTask(selectedTask)}
+            />
           )}
-          </>}
-        </section>
-        {selectedTask && <TaskDetailsDrawer task={selectedTask} assignees={assignees} sprint={taskSprint} story={taskStory ? `${taskStory.key} · ${taskStory.title}` : null} onClose={closeTaskDetails} onEdit={() => setEditingTask(selectedTask)} onReassign={() => setReassigningTask(selectedTask)} onMove={() => setMovingTask(selectedTask)} />}
-        {editingTask && <TaskEditorModal task={editingTask} assignees={assignees} onClose={() => setEditingTask(null)} onSave={update} />}
+        </div>
+        {editingTask && <TaskEditorModal task={editingTask} projectTitle={project.title} onClose={() => setEditingTask(null)} onSave={update} />}
         {reassigningTask && <ReassignTaskModal task={reassigningTask} assignees={assignees} onClose={() => setReassigningTask(null)} onSave={(assigneeId) => update({ ...reassigningTask, assigneeId })} />}
         {movingTask && <MoveTaskModal task={movingTask} destinations={moveDestinations} onClose={() => setMovingTask(null)} onConfirm={(destinationId) => update({ ...movingTask, sprintId: destinationId })} />}
         {creatingSprint && <CreateSprintModal project={project} onClose={() => setCreatingSprint(false)} onSave={saveSprint} />}
