@@ -11,6 +11,8 @@ import Modal from '../components/common/Modal'
 import SectionErrorBoundary from '../components/common/SectionErrorBoundary'
 import Documentation from '../features/documentation/Documentation'
 import Tasks from '../features/tasks/Tasks'
+import StudentTasks from '../features/student-tasks/StudentTasks'
+import StudentWorkspace from '../features/student-tasks/StudentWorkspace'
 import UserStories from '../features/user-stories/UserStories'
 import WorkspaceTeams from '../features/workspace-teams/WorkspaceTeams'
 import type { Documentation as DocumentationRecord, TaskItem, Team, WorkspaceContext } from '../types'
@@ -118,6 +120,8 @@ export default function WorkspacePage() {
   const tab = tabFromQuery(searchParams.get('tab'))
   const tabs: ProjectTab[] = ['Overview', 'User stories', 'Tasks', 'Teams', 'Documentation']
 
+  const [query, setQuery] = useState('')
+
   const refreshTasks = useCallback(async (projectId: string) => {
     const result = await getTaskBoard(projectId)
     if (result.error || !result.data) {
@@ -155,9 +159,26 @@ export default function WorkspacePage() {
     return () => window.removeEventListener('agile-task-board-updated', updateTaskBoard)
   }, [context, refreshTasks])
 
+  // Local testing only: ?student=<id> previews the student view
+  const previewId = import.meta.env.DEV ? searchParams.get('student') : null
+  const isStudent = Boolean(previewId) || context?.currentUser.role === 'Student'
+
   const changeTab = (nextTab: ProjectTab) => {
     setSearchParams(nextTab === 'Overview' ? {} : { tab: nextTab.toLowerCase().replace(' ', '-') })
   }
+  if (isStudent && !loading && context) {
+    const userName = assignedTeam?.members.find((member) => member.id === previewId)?.name ?? context.currentUser.name
+    const keepPreview = (next: string) => setSearchParams(previewId ? { tab: next.toLowerCase(), student: previewId } : { tab: next.toLowerCase() })
+    return (
+      <StudentWorkspace project={context.project} teamName={assignedTeam?.name ?? 'Unassigned'} userName={userName} tab={tab} onTab={keepPreview} query={query} onQuery={setQuery}>
+        {tab === 'Overview' && <ProjectOverview context={context} assignedTeam={assignedTeam} tasks={tasks} documents={documents} onOpenTasks={() => keepPreview('Tasks')} />}
+        {tab === 'Tasks' && <StudentTasks projectId={context.project.id} user={context.currentUser} previewId={previewId} query={query} />}
+        {tab === 'Teams' && <WorkspaceTeams projectTitle={context.project.title} projectCode={context.project.code} onAssignmentChange={setAssignedTeam} />}
+        {tab === 'Documentation' && <Documentation />}
+      </StudentWorkspace>
+    )
+  }
+
   return (
     <AppShell>
       {loading && <p className="empty-state roomy" role="status">Loading project workspace...</p>}
