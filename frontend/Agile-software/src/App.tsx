@@ -1,7 +1,7 @@
 // Maps public URLs to isolated page modules; each feature page owns its own error boundary.
-import { useEffect, useState } from 'react'
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import { getSession, refreshSession } from './api/auth'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { getSession, refreshSession, subscribeSession } from './api/auth'
 
 import SignIn from './pages/auth/SignIn'
 import Register from './pages/auth/Register'
@@ -13,29 +13,27 @@ import SettingsPage from './pages/SettingsPage'
 
 // Restore the real session before rendering a bookmarked task or a private route.
 function WorkspaceSession() {
-  const { pathname, search } = useLocation()
-  const preview = import.meta.env.DEV && pathname === '/workspace/project' && new URLSearchParams(search).get('student')
   const [restoring, setRestoring] = useState(() => !getSession())
   useEffect(() => {
-    if (!restoring || preview) return
+    if (!restoring) return
     let active = true
     void refreshSession().catch(() => null).finally(() => {
       if (active) setRestoring(false)
     })
     return () => { active = false }
-  }, [restoring, preview])
-  const session = getSession()
-  if (!preview && !session) {
+  }, [restoring])
+  const session = useSyncExternalStore(subscribeSession, getSession)
+  if (!session) {
     if (restoring) return <p className="empty-state" role="status">Restoring session…</p>
     return <Navigate to="/sign-in" replace />
   }
-  return <Outlet key={preview || 'session'} />
+  return <Outlet key={session.user.id + session.user.globalRole} />
 }
 
 function TeamDirectory() {
   return getSession()?.user.globalRole === 'TEACHER'
     ? <TeamsPage />
-    : <Navigate to="/workspace/project?tab=teams" replace />
+    : <Navigate to="/workspace" replace />
 }
 
 export default function App() {

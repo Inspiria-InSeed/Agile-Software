@@ -14,10 +14,10 @@ function due(date?: string) {
   return Number.isNaN(day.getTime()) ? 'No date' : day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export default function StudentTasks({ projectId, user, query }: { projectId: string; user: WorkspaceUser; query: string }) {
+export default function StudentTasks({ projectId, user, query, archived }: { archived: boolean; projectId: string; user: WorkspaceUser; query: string }) {
   const [params, setParams] = useSearchParams()
   const [projects, setProjects] = useState<{ id: string; title: string }[]>([])
-  const [selected, setSelected] = useState(projectId)
+  const selected = projectId
   const [board, setBoard] = useState<TaskBoard | null>(null)
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
@@ -35,8 +35,8 @@ export default function StudentTasks({ projectId, user, query }: { projectId: st
     async function load() {
       const current = ++version
       try {
-        const [list, result] = await Promise.all([getProjects(), getTaskBoard(selected)])
-        if (!active || current !== version) return
+        const [list, result] = await Promise.all([getProjects(), getTaskBoard(selected, false)])
+        if (!active || current !== version || saving.current) return
         if (!list.data || !result.data) throw new Error(list.error || result.error || 'Unable to load tasks.')
         setProjects(list.data)
         setBoard(result.data)
@@ -46,10 +46,10 @@ export default function StudentTasks({ projectId, user, query }: { projectId: st
       }
     }
     // Another tab may have claimed a task while this list was open.
-    function refresh() { void load() }
+    function refresh() { if (!saving.current) void load() }
     refresh()
-    window.addEventListener('storage', refresh)
-    return () => { active = false; window.removeEventListener('storage', refresh) }
+    window.addEventListener('focus', refresh)
+    return () => { active = false; window.removeEventListener('focus', refresh) }
   }, [selected, retry])
 
   const available = board?.tasks.filter((task) => task.assigneeId === myId || isAvailableTask(task)) ?? []
@@ -60,7 +60,6 @@ export default function StudentTasks({ projectId, user, query }: { projectId: st
     { title: 'Available tasks', items: found.filter(isAvailableTask) },
   ]
   const open = found.find((task) => task.id === openId)
-  const sprint = board?.sprints.find((item) => item.id === open?.sprintId)
   const menu = !!open && menuId === open.id
 
   useEffect(() => {
@@ -115,9 +114,7 @@ export default function StudentTasks({ projectId, user, query }: { projectId: st
         <div className="st-head">
           <h2>Tasks</h2>
           <select aria-label="Project" value={selected} disabled={!!pending} onChange={(event) => {
-            show(null)
-            setBoard(null)
-            setSelected(event.target.value)
+            setParams({ project: event.target.value, tab: 'tasks' })
           }}>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
           </select>
@@ -150,12 +147,12 @@ export default function StudentTasks({ projectId, user, query }: { projectId: st
           <span className={tone(open.status)}>{label(open.status)}</span>
           <div className="st-block"><strong>Description</strong><p>{open.description}</p></div>
           <div className="st-field"><Users /><strong>Assignee</strong><span className="st-chip">{board.assignees.find((person) => person.id === open.assigneeId)?.name ?? (open.assigneeId === myId ? user.name : 'Unassigned')}</span></div>
-          <div className="st-field"><Tag /><strong>Sprint</strong><span className="st-chip">{sprint ? `Sprint ${String(sprint.number).padStart(2, '0')}` : 'Backlog'}</span></div>
+          <div className="st-field"><Tag /><strong>Sprint</strong><span className="st-chip">{open.sprintName ?? 'Backlog'}</span></div>
 
           {pending && <span role="status">{pending}</span>}
-          {isAvailableTask(open) && <button type="button" className="st-claim" disabled={!!pending} onClick={() => void save(open, { kind: 'claim' })}>Claim task</button>}
+          {!archived && isAvailableTask(open) && <button type="button" className="st-claim" disabled={!!pending} onClick={() => void save(open, { kind: 'claim' })}>Claim task</button>}
 
-          {open.assigneeId === myId && (
+          {!archived && open.assigneeId === myId && (
             <div className="st-drop">
               <button type="button" disabled={!!pending} aria-expanded={menu} onClick={() => setMenuId(menu ? null : open.id)}>{label(open.status)}<ChevronDown /></button>
               {menu && (

@@ -1,348 +1,145 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Plus, Trash2, Users } from 'lucide-react'
-import { assignProjectTeam, createTeam, getProjectTeamAssignment, getStudents, getTeams, saveTeam, TEAM_STATUS_LABELS } from '../../api/teamsApi'
-import ActionMenu from '../../components/common/ActionMenu'
+import { useCallback, useState, type FormEvent } from 'react'
+import { Plus, Users } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { api, date, initial, label, type Account, type Project, type Team } from '../../api/workspace'
 import Modal from '../../components/common/Modal'
 import SearchInput from '../../components/common/SearchInput'
-import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
-import type { Team, TeamMember } from '../../types'
+import RequestState from '../../components/common/RequestState'
+import { errorMessage, useResource } from '../../components/common/useResource'
 
-interface ModalProps {
-  onClose: () => void
-}
-
-// Assigns an available team or creates a new project team from selected students.
-function AssignTeamModal({ onClose, projectTitle, projectCode, onAssign }: ModalProps & { projectTitle: string; projectCode: string; onAssign: (team: Team) => Promise<boolean> }) {
-  const [tab, setTab] = useState<'assign' | 'create'>('assign')
-  const [teams, setTeams] = useState<Team[]>([])
-  const [students, setStudents] = useState<TeamMember[]>([])
-  const [selectedTeamId, setSelectedTeamId] = useState('')
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [studentQuery, setStudentQuery] = useState('')
-  const [name, setName] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    let active = true
-    void Promise.all([getTeams(), getStudents()]).then(([teamResult, studentResult]) => {
-      if (!active) return
-      if (teamResult.error || studentResult.error) setError(teamResult.error ?? studentResult.error ?? 'Unable to load team data.')
-      else {
-        setTeams(teamResult.data ?? [])
-        setStudents(studentResult.data ?? [])
-      }
-    })
-    return () => { active = false }
-  }, [])
-
-  const availableTeams = teams.filter((team) => team.status === TEAM_STATUS_LABELS.free)
-  const visibleStudents = students.filter((student) =>
-    `${student.name} ${student.email}`.toLowerCase().includes(studentQuery.trim().toLowerCase()))
-  const toggleStudent = (id: string) => setSelectedIds((current) => {
-    const updated = new Set(current)
-    if (updated.has(id)) updated.delete(id)
-    else updated.add(id)
-    return updated
-  })
-
-  async function assign(team: Team) {
-    setBusy(true)
-    setError('')
-    try {
-      if (await onAssign(team)) onClose()
-      else setError('Unable to assign this team. Please try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleCreate() {
-    setBusy(true)
-    setError('')
-    try {
-      const selectedStudents = students.filter((student) => selectedIds.has(student.id))
-      const result = await createTeam(name, selectedStudents)
-      if (result.error || !result.data) {
-        setError(result.error ?? 'Unable to create team.')
-        return
-      }
-      if (await onAssign(result.data)) onClose()
-      else setError('The team was created but could not be assigned.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal title="Assign team" subtitle={`${projectTitle} (${projectCode})`} onClose={onClose} labelledBy="workspace-assign-team-title">
-      <div className="tabs modal-tabs" role="tablist" aria-label="Team assignment options">
-        <button type="button" role="tab" aria-selected={tab === 'assign'} className={tab === 'assign' ? 'selected' : ''} onClick={() => setTab('assign')}>Assign team</button>
-        <button type="button" role="tab" aria-selected={tab === 'create'} className={tab === 'create' ? 'selected' : ''} onClick={() => setTab('create')}>Create team</button>
-      </div>
-      {error && <p className="inline-error modal-error" role="alert">{error}</p>}
-      {tab === 'assign' ? (
-        <div className="modal-body">
-          <div className="available-heading"><strong>Available teams</strong><span>{availableTeams.length} free</span></div>
-          <div className="choice-list">
-            {availableTeams.map((team) => (
-              <label className={`choice-row${selectedTeamId === team.id ? ' selected' : ''}`} key={team.id}>
-                <input type="radio" name="workspace-available-team" checked={selectedTeamId === team.id} onChange={() => setSelectedTeamId(team.id)} />
-                <span className="choice-team-copy"><strong>{team.name}</strong><small>No project assigned</small></span>
-                <span className="choice-avatars">{team.members.slice(0, 3).map((member) => <span className="avatar avatar-small" key={member.id}>{member.avatar}</span>)}</span>
-                <span className="status-pill status-free">{TEAM_STATUS_LABELS.free}</span>
-              </label>
-            ))}
-            {!availableTeams.length && <p className="empty-state">There are no free teams available.</p>}
-          </div>
-          <footer className="modal-footer">
-            <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
-            <button type="button" className="button button-primary" disabled={!selectedTeamId || busy} onClick={() => {
-              const team = availableTeams.find((item) => item.id === selectedTeamId)
-              if (team) void assign(team)
-            }}>Assign team</button>
-          </footer>
-        </div>
-      ) : (
-        <div className="modal-body">
-          <label className="field-label" htmlFor="workspace-new-team-name">Team name <span className="required-mark">*</span></label>
-          <input id="workspace-new-team-name" className="text-input" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Team Epsilon" />
-          <div className="student-picker-heading"><strong>Select students</strong><span>{selectedIds.size} selected</span></div>
-          <SearchInput id="workspace-student-picker-search" value={studentQuery} onChange={setStudentQuery} placeholder="Search by name or institutional email..." />
-          <div className="student-picker">
-            {visibleStudents.map((student) => (
-              <label className="student-option" key={student.id}>
-                <input type="checkbox" checked={selectedIds.has(student.id)} onChange={() => toggleStudent(student.id)} />
-                <span className="avatar avatar-small">{student.avatar}</span>
-                <span>{student.name}<small>{student.email}</small></span>
-              </label>
-            ))}
-            {!visibleStudents.length && <p className="empty-state">No students match your search.</p>}
-          </div>
-          <footer className="modal-footer modal-footer-with-note">
-            <span className="muted">{students.length} registered {students.length === 1 ? 'student' : 'students'}</span>
-            <span className="footer-actions">
-              <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
-              <button type="button" className="button button-primary" disabled={!name.trim() || busy} onClick={() => void handleCreate()}>Create &amp; assign</button>
-            </span>
-          </footer>
-        </div>
-      )}
-    </Modal>
-  )
-}
-
-// Adds only available students and keeps selections unique before saving membership changes.
-function AddMembersModal({ team, onClose, onSave }: ModalProps & { team: Team; onSave: (team: Team) => void }) {
-  const [students, setStudents] = useState<TeamMember[]>([])
-  const [teams, setTeams] = useState<Team[]>([])
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+function StudentPicker({ selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void }) {
+  const students = useResource(api.availableStudents)
   const [query, setQuery] = useState('')
-  const [error, setError] = useState('')
+  const filter = (account: Account) => `${account.name} ${account.email}`.toLowerCase().includes(query.toLowerCase())
+  return <div>
+    <div className="panel-heading"><strong>Select students</strong><span className="muted">{selected.length} selected</span></div>
+    <SearchInput id="student-search" value={query} onChange={setQuery} placeholder="Search by name or email…"/>
+    <RequestState {...students} retry={students.reload}/>
+    {students.data && <div className="member-picker">{students.data.filter(filter).map((student) => <label className="student-check" key={student.id}>
+      <input type="checkbox" checked={selected.includes(student.id)} disabled={!selected.includes(student.id) && selected.length >= 100} onChange={(e) => onChange(e.target.checked ? [...selected, student.id] : selected.filter((id) => id !== student.id))}/>
+      <span className="avatar avatar-small">{initial(student.name)}</span><strong>{student.name}</strong><small>{student.email}</small>
+    </label>)}{!students.data.filter(filter).length && <p className="empty-state">No available active students found.</p>}</div>}
+    <p className="muted">Students already in a team are excluded.</p>
+  </div>
+}
+
+export function TeamCreateModal({ project, onClose, onSuccess }: { project?: Project; onClose: () => void; onSuccess: (teamId?: string) => void }) {
+  const [tab, setTab] = useState<'assign' | 'create'>(project ? 'assign' : 'create')
+  const [name, setName] = useState('')
+  const [selected, setSelected] = useState<string[]>([])
+  const [teamId, setTeamId] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    let active = true
-    void Promise.all([getStudents(), getTeams()]).then(([studentResult, teamResult]) => {
-      if (!active) return
-      if (studentResult.error || teamResult.error) setError(studentResult.error ?? teamResult.error ?? 'Unable to load available students.')
-      else {
-        setStudents(studentResult.data ?? [])
-        setTeams(teamResult.data ?? [])
-      }
-    })
-    return () => { active = false }
-  }, [])
-  const assignedStudentIds = new Set(teams.flatMap((item) => item.members.map((member) => member.id)))
-  const available = students.filter((student) => !assignedStudentIds.has(student.id))
-  const shown = available.filter((student) => `${student.name} ${student.email}`.toLowerCase().includes(query.trim().toLowerCase()))
-  const toggle = (id: string) => setSelected((current) => {
-    const updated = new Set(current)
-    if (updated.has(id)) updated.delete(id)
-    else updated.add(id)
-    return updated
-  })
-  async function save() {
-    setBusy(true)
-    setError('')
+  const [error, setError] = useState('')
+  const teams = useResource(api.teams)
+  const free = teams.data?.filter((team) => team.availability === 'FREE') ?? []
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setError(''); setBusy(true)
     try {
-      const addedMembers = available.filter((student) => selected.has(student.id))
-      const membersById = new Map([...team.members, ...addedMembers].map((member) => [member.id, member]))
-      const result = await saveTeam({ ...team, members: Array.from(membersById.values()) })
-      if (result.error || !result.data) setError(result.error ?? 'Unable to update members.')
-      else onSave(result.data)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Modal title="Add members" subtitle={team.name} onClose={onClose} labelledBy="workspace-add-members-title">
-      <div className="modal-body">
-        <SearchInput id="workspace-member-search" value={query} onChange={setQuery} placeholder="Search members..." />
-        {error && <p className="inline-error" role="alert">{error}</p>}
-        <div className="student-picker">
-          {shown.map((student) => (
-            <label className="student-option" key={student.id}>
-              <input type="checkbox" checked={selected.has(student.id)} onChange={() => toggle(student.id)} />
-              <span className="avatar avatar-small">{student.avatar}</span>
-              <span>{student.name}<small>{student.email}</small></span>
-            </label>
-          ))}
-          {!shown.length && <p className="empty-state">No available students match your search.</p>}
-        </div>
-        <footer className="modal-footer">
-          <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
-          <button type="button" className="button button-primary" disabled={!selected.size || busy} onClick={() => void save()}>Add selected members</button>
-        </footer>
-      </div>
-    </Modal>
-  )
-}
-
-// Renders team membership and exposes leader/removal actions for each member.
-function TeamMemberTable({ team, onMemberAction }: { team: Team; onMemberAction: (member: TeamMember, action: 'leader' | 'remove') => void }) {
-  return (
-    <SectionErrorBoundary section="Assigned team member table">
-      <div className="table-scroll" role="region" aria-label="Team members" tabIndex={0}>
-        <table className="data-table member-data-table">
-          <thead><tr><th>Member</th><th>Role</th><th>Joined on</th><th><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>{team.members.map((member) => (
-            <tr key={member.id}>
-              <td><span className="account-name"><span className="avatar avatar-small">{member.avatar}</span><span><strong>{member.name}</strong><small className="member-email">{member.email}</small></span></span></td>
-              <td><span className={`role-badge${member.isLeader ? ' role-leader' : ''}`}>{member.isLeader ? 'Team leader' : 'Member'}</span></td>
-              <td className="numeric-date">{member.joinedAt ?? '—'}</td>
-              <td><SectionErrorBoundary section={`Actions for ${member.name}`}><ActionMenu label={`workspace-member-actions-${member.id}`} actions={[
-                { label: 'Appoint as team leader', onSelect: () => onMemberAction(member, 'leader') },
-                { label: 'Remove from team', danger: true, icon: <Trash2 size={15} />, onSelect: () => onMemberAction(member, 'remove') },
-              ]} /></SectionErrorBoundary></td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-    </SectionErrorBoundary>
-  )
-}
-
-// Shows the assigned project team, member search, and membership controls.
-function AssignedTeamView({
-  team,
-  projectTitle,
-  onAssign,
-  onUnassign,
-  onUpdate,
-}: {
-  team: Team | null
-  projectTitle: string
-  onAssign: () => void
-  onUnassign: () => void
-  onUpdate: (team: Team) => void
-}) {
-  const [adding, setAdding] = useState(false)
-  const [error, setError] = useState('')
-  const [memberSearchValue, setMemberSearchValue] = useState('')
-
-  const visibleTeam = useMemo(() => team ? {
-    ...team,
-    members: team.members.filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(memberSearchValue.trim().toLowerCase())),
-  } : null, [team, memberSearchValue])
-
-  async function memberAction(member: TeamMember, action: 'leader' | 'remove') {
-    if (!team) return
-    const members = action === 'remove'
-      ? team.members.filter((item) => item.id !== member.id)
-      : team.members.map((item) => ({ ...item, isLeader: item.id === member.id }))
-    const result = await saveTeam({ ...team, members })
-    if (result.error || !result.data) setError(result.error ?? 'Unable to update the team.')
-    else onUpdate(result.data)
-  }
-
-  return (
-    <SectionErrorBoundary section="Assigned team">
-      <section className="panel-card assigned-team-card">
-        {team ? (
-          <>
-            <header className="assigned-team-heading">
-              <div className="assigned-team-title">
-                <span className="team-icon-badge"><Users size={20} /></span>
-                <div><h2>{team.name}</h2><p>{team.members.length} members <span>·</span> Assigned project: <strong>{projectTitle}</strong></p></div>
-                <span className={`status-pill status-${team.status.toLowerCase()}`}>{team.status}</span>
-              </div>
-              <button className="button button-secondary" type="button" onClick={onAssign}>Change team</button>
-            </header>
-            {error && <p className="inline-error" role="alert">{error}</p>}
-            <div className="member-toolbar">
-              <SearchInput id="workspace-assigned-members-search" value={memberSearchValue} onChange={setMemberSearchValue} placeholder="Search members..." />
-              <div className="member-toolbar-actions">
-                <button className="button button-primary" type="button" onClick={() => setAdding(true)}><Plus size={16} />Add members</button>
-                <button className="text-action unassign-action" type="button" onClick={onUnassign}>Unassign team</button>
-              </div>
-            </div>
-            {visibleTeam && <TeamMemberTable team={visibleTeam} onMemberAction={(member, action) => void memberAction(member, action)} />}
-          </>
-        ) : (
-          <div className="unassigned-state">
-            <span className="team-icon-badge"><Users size={20} /></span>
-            <div><h2>No team has been assigned to this project yet.</h2><p>Select an available team or create one for {projectTitle}.</p></div>
-            <button className="button button-primary" type="button" onClick={onAssign}><Plus size={16} />Assign team</button>
-          </div>
-        )}
-        {adding && team && <SectionErrorBoundary section="Add members dialog"><AddMembersModal team={team} onClose={() => setAdding(false)} onSave={(updated) => { onUpdate(updated); setAdding(false) }} /></SectionErrorBoundary>}
-      </section>
-    </SectionErrorBoundary>
-  )
-}
-
-// Loads assignment data and coordinates assign, unassign, leader, and member updates.
-export default function WorkspaceTeams({ projectTitle, projectCode, onAssignmentChange }: { projectTitle: string; projectCode: string; onAssignmentChange?: (team: Team | null) => void }) {
-  const [teams, setTeams] = useState<Team[]>([])
-  const [assignedId, setAssignedId] = useState('')
-  const [assigning, setAssigning] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let active = true
-    void getProjectTeamAssignment().then((result) => {
-      if (!active) return
-      if (result.error) setError(result.error)
-      else if (result.data) {
-        setTeams(result.data.teams)
-        setAssignedId(result.data.assignedTeam?.id ?? '')
+      if (project) {
+        const result = tab === 'assign' ? await api.assignTeam(project.id, teamId) : await api.createAndAssign(project.id, name.trim(), selected)
+        onSuccess(result.owningTeamId ?? undefined)
+      } else {
+        const team = await api.createTeam(name.trim(), selected)
+        onSuccess(team.id)
       }
-    })
-    return () => { active = false }
-  }, [])
-  const assignedTeam = useMemo(() => teams.find((team) => team.id === assignedId) ?? null, [teams, assignedId])
-  useEffect(() => { onAssignmentChange?.(assignedTeam) }, [assignedTeam, onAssignmentChange])
-
-  function updateTeam(team: Team) {
-    setTeams((current) => current.some((item) => item.id === team.id) ? current.map((item) => item.id === team.id ? team : item) : [...current, team])
+    } catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
   }
-
-  async function commitAssignment(nextTeam: Team) {
-    const result = await assignProjectTeam(nextTeam.id)
-    if (result.error || !result.data) {
-      setError(result.error ?? 'Unable to assign the selected team.')
-      return false
-    }
-    setTeams(result.data.teams)
-    setAssignedId(result.data.assignedTeam?.id ?? '')
-    return true
-  }
-
-  async function unassignTeam() {
-    if (!assignedTeam) return
-    const result = await assignProjectTeam(null)
-    if (result.error || !result.data) {
-      setError(result.error ?? 'Unable to unassign this team.')
-      return
-    }
-    setTeams(result.data.teams)
-    setAssignedId(result.data.assignedTeam?.id ?? '')
-  }
-
-  return (
-    <SectionErrorBoundary section="Workspace teams">
+  return <Modal title={project ? 'Assign team' : 'Create team'} subtitle={project ? `${project.title} (${project.key})` : undefined} labelledBy="create-team" onClose={onClose} busy={busy}>
+    <form className="modal-body" onSubmit={(e) => void submit(e)}>
+      {project && <div className="settings-tabs">{(['assign', 'create'] as const).map((item) => <button key={item} aria-pressed={tab === item} type="button" disabled={busy} className={`settings-tab${tab === item ? ' active' : ''}`} onClick={() => { setTab(item); setError('') }}>{item === 'assign' ? 'Assign team' : 'Create team'}</button>)}</div>}
+      {tab === 'assign' ? <div><h3>Available teams</h3><RequestState {...teams} retry={teams.reload}/>
+        {free.map((team) => <label className="available-team" key={team.id}><input type="radio" name="team" value={team.id} checked={teamId === team.id} onChange={() => setTeamId(team.id)}/><span><strong>{team.name}</strong><small>{team.memberCount} members · No project assigned</small></span><span className="status-pill status-active">Free</span></label>)}
+        {teams.data && !free.length && <p className="empty-state">No free teams. Create a new team instead.</p>}
+      </div> : <><label>Team name *<input className="text-input" maxLength={200} required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Team Epsilon"/></label><StudentPicker selected={selected} onChange={setSelected}/></>}
       {error && <p className="inline-error" role="alert">{error}</p>}
-      <AssignedTeamView team={assignedTeam} projectTitle={projectTitle} onAssign={() => setAssigning(true)} onUnassign={() => void unassignTeam()} onUpdate={updateTeam} />
-      {assigning && <SectionErrorBoundary section="Assign team dialog"><AssignTeamModal onClose={() => setAssigning(false)} projectTitle={projectTitle} projectCode={projectCode} onAssign={commitAssignment} /></SectionErrorBoundary>}
-    </SectionErrorBoundary>
-  )
+      <footer className="modal-footer"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy || (tab === 'assign' ? !free.some((team) => team.id === teamId) : !name.trim())}>{busy ? 'Saving…' : tab === 'assign' ? 'Assign team' : project ? 'Create & assign' : 'Create team'}</button></footer>
+    </form>
+  </Modal>
+}
+
+function AddMembers({ team, onClose, onSave }: { team: Team; onClose: () => void; onSave: () => void }) {
+  const [selected, setSelected] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit() {
+    if (busy || !selected.length) return
+    setBusy(true); setError('')
+    try { await api.addMembers(team.id, selected); onSave() }
+    catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+  return <Modal title="Add members" subtitle={team.name} labelledBy="add-members" onClose={onClose} busy={busy}><div className="modal-body">
+    <StudentPicker selected={selected} onChange={setSelected}/>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    <footer className="modal-footer"><button className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy || !selected.length} onClick={() => void submit()}>{busy ? 'Adding…' : 'Add members'}</button></footer>
+  </div></Modal>
+}
+
+export function TeamDetails({ teamId, onChange, readOnly = false }: { teamId: string; onChange?: () => void; readOnly?: boolean }) {
+  const load = useCallback(() => api.team(teamId), [teamId])
+  const resource = useResource(load)
+  const [adding, setAdding] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [confirm, setConfirm] = useState<{ id: string; name: string; action: 'remove' | 'leader' } | null>(null)
+  function changed() { resource.reload(); onChange?.() }
+  async function apply() {
+    if (!confirm || busy) return
+    setBusy(true); setError('')
+    try {
+      if (confirm.action === 'remove') await api.removeMember(teamId, confirm.id)
+      else await api.appointLeader(teamId, confirm.id)
+      setConfirm(null); changed()
+    } catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+  const team = resource.data
+  return <><RequestState {...resource} retry={resource.reload}/>
+    {team && <section className="panel-card">
+      <div className="panel-heading"><div><h2>{team.name}</h2><p className="muted">{team.memberCount} members · {label(team.availability)} · Leader: {team.leader?.name ?? 'Not appointed'}</p>{team.activeProject && <Link className="document-link" to={`/workspace/project?project=${team.activeProject.id}`}>{team.activeProject.title}</Link>}</div>{!readOnly && <button className="button button-primary" type="button" onClick={() => setAdding(true)}><Plus size={17}/> Add members</button>}</div>
+      <div className="table-scroll">
+        <table className="data-table members-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">Member</th>
+              <th scope="col" role="columnheader">Role</th>
+              <th scope="col" role="columnheader">Status</th>
+              <th scope="col" role="columnheader">Joined on</th>{!readOnly &&
+              <th scope="col" role="columnheader">Actions</th>}
+            </tr>
+          </thead>
+          <tbody role="rowgroup">{team.members.map((member) =>
+            <tr role="row" key={member.id}>
+              <td role="cell"><span className="account-name"><span className="avatar avatar-small">{initial(member.user.name)}</span>{member.user.name}</span></td>
+              <td role="cell" data-label="Role">{member.role === 'LEADER' ? 'Team Leader' : 'Member'}</td>
+              <td role="cell" data-label="Status">{label(member.user.status)}</td>
+              <td role="cell" data-label="Joined on">{date(member.joinedAt)}</td>{!readOnly &&
+              <td role="cell" className="member-actions">
+              {member.role !== 'LEADER' && member.user.status === 'ACTIVE' && <button className="button button-secondary" onClick={() => { setError(''); setConfirm({ id: member.userId, name: member.user.name, action: 'leader' }) }}>Appoint leader</button>}
+              <button className="button button-secondary danger-text" onClick={() => { setError(''); setConfirm({ id: member.userId, name: member.user.name, action: 'remove' }) }}>Remove</button>
+              </td>}
+            </tr>)}
+          </tbody>
+        </table>
+      {!team.members.length && <p className="empty-state">No members yet.</p>}</div>
+      {adding && <AddMembers team={team} onClose={() => setAdding(false)} onSave={() => { setAdding(false); changed() }}/>}
+      {confirm && <Modal title={confirm.action === 'remove' ? 'Remove member' : 'Appoint Team Leader'} labelledBy="confirm-team-action" onClose={() => setConfirm(null)} busy={busy}><div className="modal-body">
+        <p>{confirm.action === 'remove' ? `Remove ${confirm.name} from this team? Their account will not be deleted.` : `Appoint ${confirm.name} as Team Leader? This replaces the existing leader, if any.`}</p>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        <footer className="modal-footer"><button className="button button-secondary" disabled={busy} onClick={() => setConfirm(null)}>Cancel</button><button className="button button-primary" disabled={busy} onClick={() => void apply()}>{busy ? 'Saving…' : 'Confirm'}</button></footer>
+      </div></Modal>}
+    </section>}
+  </>
+}
+
+export default function WorkspaceTeams({ project, onChange }: { project: Project; onChange: () => void }) {
+  const [assigning, setAssigning] = useState(false)
+  return <div className="feature-page">
+    <div className="page-heading"><h2>Team</h2></div>
+    {project.owningTeamId ? <TeamDetails teamId={project.owningTeamId} readOnly={Boolean(project.archivedAt)} onChange={onChange}/> : <section className="panel-card team-empty"><Users size={58}/><h2>No team has been assigned to this project yet.</h2>{!project.archivedAt && <button className="button button-primary" onClick={() => setAssigning(true)}>Assign team</button>}</section>}
+    {assigning && <TeamCreateModal project={project} onClose={() => setAssigning(false)} onSuccess={() => { setAssigning(false); onChange() }}/>}
+  </div>
 }

@@ -2,15 +2,15 @@
 import { Bell, LayoutDashboard, Menu, Moon, Settings, Sun, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { logout } from '../../api/auth'
-import { getWorkspaceContext } from '../../api/workspaceApi'
+import { getSession, logout } from '../../api/auth'
 import type { WorkspaceContext } from '../../types'
 
 interface Props {
   children: ReactNode
+  workspaceContext?: WorkspaceContext
 }
 
-export default function AppShell({ children }: Props) {
+export default function AppShell({ children, workspaceContext }: Props) {
   const location = useLocation()
   const navigate = useNavigate()
   const searchRef = useRef<HTMLDivElement>(null)
@@ -23,18 +23,19 @@ export default function AppShell({ children }: Props) {
   const [notificationsRead, setNotificationsRead] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('agile-software-theme') === 'dark')
-  const [workspaceContext, setWorkspaceContext] = useState<WorkspaceContext | null>(null)
+  const user = getSession()?.user
+  const userName = user?.name ?? ''
+  const userRole = workspaceContext?.currentUser.role ?? (user?.globalRole === 'TEACHER' ? 'Teacher' : 'Student')
+  const projectUrl = workspaceContext ? '/workspace/project?project=' + encodeURIComponent(workspaceContext.project.id) : ''
   const currentLabel = location.pathname.startsWith('/teams') ? 'Teams' : location.pathname.startsWith('/settings') ? 'Settings' : location.pathname === '/workspace' ? 'Workspace' : workspaceContext?.project.title ?? 'Workspace'
   const searchLinks = useMemo(() => [
-    ...(workspaceContext ? [{ title: workspaceContext.project.title, description: 'Project workspace', to: '/workspace/project' }] : []),
-    { title: 'Teams', description: 'Team directory', to: workspaceContext?.currentUser.role === 'Teacher' ? '/teams' : '/workspace/project?tab=teams' },
-    { title: 'Documentation', description: 'Project files', to: '/workspace/project?tab=documentation' },
+    ...(workspaceContext ? [{ title: workspaceContext.project.title, description: 'Project workspace', to: projectUrl }] : []),
+    { title: 'Teams', description: 'Team directory', to: userRole === 'Teacher' ? '/teams' : projectUrl ? projectUrl + '&tab=teams' : '/workspace' },
+    { title: 'Documentation', description: 'Project files', to: projectUrl ? projectUrl + '&tab=documentation' : '/workspace' },
     { title: 'Settings', description: 'Accounts and preferences', to: '/settings' },
-  ], [workspaceContext])
+  ], [workspaceContext, projectUrl, userRole])
   const searchResults = useMemo(() => searchLinks.filter((item) =>
     `${item.title} ${item.description}`.toLowerCase().includes(searchValue.trim().toLowerCase())), [searchLinks, searchValue])
-  const userName = workspaceContext?.currentUser.name ?? ''
-  const userRole = workspaceContext?.currentUser.role ?? ''
   const userInitials = userName.trim().split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('')
 
   // Persist the selected appearance on the document root so every routed feature follows it.
@@ -43,14 +44,6 @@ export default function AppShell({ children }: Props) {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('agile-software-theme', theme)
   }, [darkMode])
-
-  useEffect(() => {
-    let active = true
-    void getWorkspaceContext().then((result) => {
-      if (active && result.data) setWorkspaceContext(result.data)
-    })
-    return () => { active = false }
-  }, [])
 
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
@@ -122,7 +115,7 @@ export default function AppShell({ children }: Props) {
             </div>}
           </div>
           {location.pathname === '/workspace' && <div className="notification-menu" ref={notificationRef}>
-            <button type="button" className="icon-button notification-button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((open) => !open)}><Bell size={19} />{!notificationsRead && <i />}</button>
+            <button type="button" className="icon-button notification-button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((open) => !open)}><Bell size={19} />{!!workspaceContext?.activity.length && !notificationsRead && <i />}</button>
             {notificationsOpen && <div className="notification-popover" role="dialog" aria-label="Notifications">
               <div className="notification-heading"><strong>Notifications</strong><button type="button" onClick={() => setNotificationsRead(true)}>Mark all as read</button></div>
               {workspaceContext?.activity.slice(0, 2).map((activity) => <div className="notification-item" key={activity.id}><span className={`notification-dot notification-dot-${activity.tone}`} /><span><strong>{activity.title}</strong><small>{activity.description} · {activity.dateLabel}</small></span></div>)}

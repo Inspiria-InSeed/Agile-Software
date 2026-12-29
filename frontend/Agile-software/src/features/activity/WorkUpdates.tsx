@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUpRight, BookOpen, CircleCheck, FileText, Folder, Timer, Users, X } from 'lucide-react'
-import { getHistory, recent, watchHistory, withBoard, type Update } from '../../api/projectHistory'
-import type { WorkspaceContext } from '../../types'
+import { recent, type Update } from '../../api/projectHistory'
 import './WorkUpdates.css'
 
 const icons = { Project: Folder, Team: Users, Story: BookOpen, Task: CircleCheck, Sprint: Timer, Document: FileText }
@@ -51,6 +50,7 @@ function HistoryDialog({ entries, project, close }: { entries: Update[]; project
           <button type="button" className="work-action" aria-label="Close work history" onClick={close}><X size={19} /></button>
         </header>
         <div className="work-tree" ref={tree} tabIndex={0} role="region" aria-label="Project timeline">
+          <p>Visible records and recent activity. Some older changes may be unavailable.</p>
           {Array.from(groups, ([date, items]) => (
             <section key={date}>
               <h3>{date}</h3>
@@ -76,39 +76,9 @@ function HistoryDialog({ entries, project, close }: { entries: Update[]; project
   )
 }
 
-export default function WorkUpdates({ context }: { context: WorkspaceContext }) {
-  const { project, currentUser: user } = context
-  const [entries, setEntries] = useState<Update[] | null>(null)
+export default function WorkUpdates({ project, entries }: { project: string; entries: Update[] }) {
   const [open, setOpen] = useState(false)
-  const [error, setError] = useState('')
-  const [retry, setRetry] = useState(0)
-
-  useEffect(() => {
-    let active = true
-    function refresh() {
-      if (!active) return
-      try {
-        setEntries(getHistory(project.id, user.role, user.id))
-        setError('')
-      } catch {
-        setError('Unable to read work history.')
-      }
-    }
-    async function sync() {
-      const result = await withBoard(() => true, 'sync')
-      if (!active) return
-      refresh()
-      if (result.error) setError('Could not save work history. Check browser storage.')
-    }
-    const unsubscribe = watchHistory(refresh, sync)
-    void sync()
-    return () => {
-      active = false
-      unsubscribe()
-    }
-  }, [project.id, user.id, user.role, retry])
-
-  const preview = recent(entries ?? [])
+  const preview = recent(entries)
   return (
     <section className="panel-card project-recent-activity work-updates">
       <div className="panel-heading">
@@ -121,7 +91,6 @@ export default function WorkUpdates({ context }: { context: WorkspaceContext }) 
           <ArrowUpRight size={19} />
         </button>
       </div>
-      {error && <p role="alert">{error} <button type="button" onClick={() => setRetry((n) => n + 1)}>Retry</button></p>}
       {entries?.length === 0 && <p className="empty-state">No work updates yet.</p>}
       <ol className="work-preview" aria-label="Latest work updates">
         {preview.map((item) => {
@@ -136,7 +105,7 @@ export default function WorkUpdates({ context }: { context: WorkspaceContext }) 
           )
         })}
       </ol>
-      {open && entries && <HistoryDialog entries={entries} project={project.title} close={() => setOpen(false)} />}
+      {open && entries && <HistoryDialog entries={entries} project={project} close={() => setOpen(false)} />}
     </section>
   )
 }

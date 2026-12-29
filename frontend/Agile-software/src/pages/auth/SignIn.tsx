@@ -4,8 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
 
 import art from '../../assets/auth/signin-art.png'
-import google from '../../assets/auth/google.png'
-import { login, loginDemo } from '../../api/auth'
+import { login } from '../../api/auth'
 import './design.css'
 
 export default function SignIn() {
@@ -104,28 +103,6 @@ export default function SignIn() {
           </button>
         </form>
 
-        <div className="fx-auth-divider">OR</div>
-
-        {import.meta.env.DEV ? (
-          <button
-            className="fx-auth-button fx-auth-button-outline"
-            type="button"
-            disabled={isSubmitting}
-            onClick={() => void submitCredentials(loginDemo)}
-          >
-            Continue with demo account
-          </button>
-        ) : (
-          <button
-            className="fx-auth-button fx-auth-button-outline"
-            type="button"
-            disabled
-            title="Google integration is not connected yet"
-          >
-            <img src={google} alt="" />
-            Continue with Google
-          </button>
-        )}
 
         <p className="fx-auth-switch">
           Don&apos;t have an account? <Link to="/register">Create account</Link>

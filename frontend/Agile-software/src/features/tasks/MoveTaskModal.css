@@ -8,3 +8,8 @@
 .move-options small { opacity: .7; }
 .move-note { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 8px; background: #edf3ff; color: #173a7a; }
 @media (max-width: 480px) { .move-task-modal .modal-footer { flex-direction: column-reverse; } .move-task-modal .modal-footer button { width: 100%; justify-content: center; } }
+
+:root[data-theme='dark'] .move-current,
+:root[data-theme='dark'] .move-note { background: var(--page); border-color: var(--border); color: #e5ecf5; }
+:root[data-theme='dark'] .move-options label { border-color: var(--border); }
+:root[data-theme='dark'] .move-options label.selected { border-color: #8eb0ff; background: #1c3154; }

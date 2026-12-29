@@ -36,3 +36,13 @@
   .st-row { grid-template-columns: auto minmax(0, 1fr); gap: .4em 1em; padding: .8em 1em; }
   .st-row .st-badge, .st-row .st-due { grid-column: 2; justify-self: start; }
 }
+
+:root[data-theme='dark'] .st :is(.st-head select, .st-panel, .st-drop > button, .st-drop ul, .st-table, .st-row) {
+  background: var(--surface);
+  border-color: var(--border);
+}
+:root[data-theme='dark'] .st :is(.st-columns, h3, .st-row.selected, .st-key, .st-in-progress, .st-in-review, .st-drop li button[aria-pressed='true']) {
+  background: #1c3154;
+}
+:root[data-theme='dark'] .st :is(.st-chip, .st-to-do, .st-changes-requested) { background: #2b384d; }
+:root[data-theme='dark'] .st-complete { background: #12392f; color: #7ee0b6; }

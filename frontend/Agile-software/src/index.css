@@ -695,7 +695,16 @@ body { font-weight: 500; }
 .story-data-table td { height: 68px; }
 .story-key-button { border: 0; cursor: pointer; }
 .story-key-button:hover, .task-key-button:hover { background: #dbeafe; }
-.story-title-button { border: 0; background: transparent; cursor: pointer; }
+.story-title-button {
+  width: 100%;
+  min-width: 0;
+  justify-items: start;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
 .task-description-input { height: auto; min-height: 82px; padding: 10px 11px; resize: vertical; }
 .task-data-table tbody tr:hover, .story-data-table tbody tr:hover { background: #f8faff; }
 

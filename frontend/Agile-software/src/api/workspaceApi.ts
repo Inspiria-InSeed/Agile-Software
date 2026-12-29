@@ -1,55 +1,47 @@
-// Resolve the workspace and recent notifications for the active project.
-import { DEMO_USER, getSession } from './auth'
-import { getProjectTeamAssignment } from './teamsApi'
-import type { ApiResult, WorkspaceContext } from '../types'
+import { getSession } from './auth'
+import { api, type Project, type Team as ServerTeam } from './workspace'
+import type { ApiResult, Team, WorkspaceContext } from '../types'
 
-import { project } from './demoData'
-import { currentActivity } from './projectHistory'
-
-export async function getProjects(): Promise<ApiResult<{ id: string; title: string }[]>> {
-  const { id, title } = project
-  return { data: [{ id, title }], error: null }
+export async function result<T>(action: () => Promise<T>): Promise<ApiResult<T>> {
+  try {
+    return { data: await action(), error: null }
+  } catch (error) {
+    return { data: null, error: error instanceof Error ? error.message : 'Request failed.' }
+  }
 }
 
-export async function getWorkspaceContext(projectId = project.id): Promise<ApiResult<WorkspaceContext>> {
-  try {
-    if (projectId !== project.id) {
-      return { data: null, error: 'The requested project could not be found.' }
-    }
-    const activeUser = getSession()?.user
-    // Only the local preview may substitute a fixture identity.
-    const preview = import.meta.env.DEV && (!activeUser || activeUser.id === DEMO_USER.id)
-      ? new URLSearchParams(window.location.search).get('student') : null
-    if (!preview && !activeUser) return { data: null, error: 'Please sign in to open your workspace.' }
+export const getProjects = () => result(api.projects)
+export type LiveProject = { record: Project; team: ServerTeam | null; context: WorkspaceContext }
 
-    const team = await getProjectTeamAssignment()
-    if (!team.data) return { data: null, error: team.error ?? 'Unable to load project team.' }
-    const members = team.data.assignedTeam?.members ?? []
-    const member = preview
-      ? members.find((person) => person.id === preview)
-      : members.find((person) => person.id === activeUser?.id)
-        ?? members.find((person) => person.email.toLowerCase() === activeUser?.email.toLowerCase())
-    const teacher = !preview && activeUser?.globalRole === 'TEACHER'
-    // The demo roster is seeded. Keep ordinary signed-in students usable even
-    // when their real account has no matching fixture. Never infer leadership.
-    const identity = preview ? member : teacher ? activeUser : member ?? activeUser
-    if (!identity) return { data: null, error: 'The selected preview member was not found.' }
-    // Leadership belongs to the assigned team, never the global account.
-    const role = teacher ? 'Teacher' : member?.isLeader ? 'Team Leader' : 'Student'
-    return {
-      data: {
-        project: { ...project },
-        currentUser: {
-          id: identity.id,
-          name: identity.name,
-          email: identity.email,
-          role,
-        },
-        activity: currentActivity(projectId, role, identity.id),
+export async function openProject(id: string): Promise<LiveProject> {
+  const user = getSession()?.user
+  if (!user || !id) throw new Error('Choose a project from your workspace.')
+  const record = await api.project(id)
+  if (record.id !== id) throw new Error('Project does not match the requested workspace.')
+  const team = record.owningTeamId ? await api.team(record.owningTeamId) : null
+  const member = team?.members.find((person) => person.userId === user.id)
+  const teacher = user.globalRole === 'TEACHER'
+  if (!teacher && !member) throw new Error('You are no longer assigned to this project.')
+  const role = teacher ? 'Teacher' : member && team?.leaderId === user.id ? 'Team Leader' : 'Student'
+  return {
+    record, team,
+    context: {
+      project: {
+        id, title: record.title, code: record.key, description: record.description ?? '',
+        createdAt: record.createdAt.slice(0, 10), status: record.archivedAt ? 'Archived' : 'Active',
       },
-      error: null,
-    }
-  } catch (error) {
-    return { data: null, error: error instanceof Error ? error.message : 'Unable to load workspace data.' }
+      currentUser: { id: user.id, name: user.name, email: user.email, role },
+      activity: [],
+    },
+  }
+}
+
+export function roster(team: ServerTeam | null): Team | null {
+  if (!team) return null
+  return {
+    id: team.id, name: team.name, status: team.activeProject ? 'Occupied' : 'Free',
+    members: team.members.map(({ user, userId, joinedAt, role }) => ({
+      id: userId, name: user.name, avatar: '', email: '', joinedAt, isLeader: role === 'LEADER',
+    })),
   }
 }

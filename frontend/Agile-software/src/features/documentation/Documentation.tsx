@@ -1,141 +1,211 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Plus, Upload, X } from 'lucide-react'
-import { addDocumentation, getDocuments } from '../../api/docsApi'
-import { getWorkspaceContext } from '../../api/workspaceApi'
+import { useEffect, useRef, useState } from 'react'
+import { Download, FileText, Plus, RefreshCw, Upload, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import {
+  addDocumentation, documentError, downloadDocument, validateFiles,
+  type DocumentProject, type ProjectDocument,
+} from '../../api/docsApi'
 import Modal from '../../components/common/Modal'
 import SearchInput from '../../components/common/SearchInput'
-import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
-import type { Documentation as DocumentationRecord, ProjectMetadata } from '../../types'
+import type { DocumentLibrary } from './useProjectDocuments'
+import './Documentation.css'
 
-// Shows searchable document rows and opens the selected document's details.
-function DocsTable({ documents, onOpen }: { documents: DocumentationRecord[]; onOpen: (document: DocumentationRecord) => void }) {
-  return (
-    <SectionErrorBoundary section="Documentation table">
-      <div className="table-scroll" role="region" aria-label="Project documents" tabIndex={0}>
-        <table className="data-table">
-          <thead><tr><th>Document</th><th>Added by</th><th>Date added</th></tr></thead>
-          <tbody>{documents.map((document) => <tr key={document.id}>
-            <td><span className="doc-title"><span className="doc-icon"><FileText size={17} /></span><button type="button" className="document-link" aria-label={`Open ${document.title}`} onClick={() => onOpen(document)}>{document.title}</button></span></td>
-            <td>{document.addedBy}</td>
-            <td className="numeric-date">{document.uploadedAt}</td>
-          </tr>)}</tbody>
-        </table>
-        {!documents.length && <p className="empty-state roomy">No documents found. Add the first project document.</p>}
-      </div>
-    </SectionErrorBoundary>
-  )
-}
-
-// Displays stored document metadata until backend preview and download support is connected.
-function DocumentPreviewModal({ document, project, onClose }: { document: DocumentationRecord; project: ProjectMetadata; onClose: () => void }) {
-  return (
-    <SectionErrorBoundary section="Document preview dialog">
-      <Modal title={document.title} subtitle={`${project.title} (${project.code})`} onClose={onClose} labelledBy="docs-preview-document-title">
-        <div className="modal-body">
-          <div className="document-preview-icon"><FileText size={24} /></div>
-          <div className="document-preview-details"><span><strong>Added by</strong>{document.addedBy}</span><span><strong>Date added</strong>{document.uploadedAt}</span><span><strong>File</strong>{document.files.join(', ')}</span></div>
-          <p className="muted">Preview and download will be available when document storage is connected.</p>
-          <footer className="modal-footer"><button type="button" className="button button-primary" onClick={onClose}>Close</button></footer>
-        </div>
-      </Modal>
-    </SectionErrorBoundary>
-  )
-}
-
-// Formats browser-reported upload bytes for the queued-file list.
+const date = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+const projectLabel = (project: DocumentProject) => `${project.title} (${project.key})`
+const fileKey = (file: File) => [file.name, file.size, file.lastModified].join(':')
 function fileSize(size: number) {
-  return size >= 1024 * 1024 ? `${(size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`
+  return size >= 1024 * 1024 ? `${(size / (1024 * 1024)).toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB`
 }
 
-// Queues local file selections, then adds the submitted files to the mock documentation list.
-function AddDocumentationModal({ project, onClose, onAdd }: { project: ProjectMetadata; onClose: () => void; onAdd: (documents: DocumentationRecord[]) => void }) {
-  const [files, setFiles] = useState<File[]>([])
-  const [dragging, setDragging] = useState(false)
-  const [error, setError] = useState('')
+function DocumentPreviewModal({ item, project, onClose }: {
+  item: ProjectDocument; project: DocumentProject; onClose: () => void
+}) {
   const [busy, setBusy] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const [error, setError] = useState('')
+  const [preview, setPreview] = useState('')
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
 
-  function queueFiles(fileList: FileList | null) {
-    if (!fileList) return
-    setFiles((current) => {
-      const byName = new Map(current.map((file) => [file.name, file]))
-      Array.from(fileList).forEach((file) => byName.set(file.name, file))
-      return Array.from(byName.values())
-    })
-  }
-
-  async function submit() {
+  async function openFile(asText: boolean) {
+    if (pending.current) return
+    const controller = new AbortController()
+    pending.current = controller
     setBusy(true)
     setError('')
     try {
-      const results = await Promise.all(files.map((file) => addDocumentation(file.name, [file.name], project.id)))
-      const failed = results.find((result) => result.error || !result.data)
-      const uploaded = results.flatMap((result) => result.data ? [result.data] : [])
-      if (uploaded.length) onAdd(uploaded)
-      if (failed) setError(failed.error ?? 'Some files could not be uploaded.')
-      else onClose()
+      const blob = await downloadDocument(project.id, item, controller.signal)
+      if (controller.signal.aborted) return
+      if (asText) {
+        // Render escaped text only. The private endpoint serves binary files as attachments.
+        const limit = 64 * 1024
+        setPreview(await blob.slice(0, limit).text() + (blob.size > limit ? '\n… Download for the full file.' : ''))
+        return
+      }
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = item.filename
+      document.body.append(link)
+      try { link.click() } finally {
+        link.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) setError(documentError(reason))
     } finally {
+      pending.current = null
       setBusy(false)
     }
   }
 
   return (
-    <SectionErrorBoundary section="Add documentation dialog">
-      <Modal title="Add documentation" subtitle={`${project.title} (${project.code})`} onClose={onClose} labelledBy="docs-add-document-title">
-        <div className="modal-body">
-          <div className={`upload-dropzone${dragging ? ' dragging' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); queueFiles(event.dataTransfer.files) }}>
-            <span className="upload-icon"><Upload size={19} /></span>
-            <strong>Drag and drop files here</strong>
-            <button type="button" className="inline-button browse-files" onClick={() => inputRef.current?.click()}>Browse files</button>
-            <small>PDF, DOCX, and other project reference files</small>
-            <input ref={inputRef} className="visually-hidden" type="file" multiple aria-label="Browse files to upload" onChange={(event) => queueFiles(event.target.files)} />
-          </div>
-          {files.length > 0 && <div className="queued-files" aria-label="Files to upload">{files.map((file) => <div className="queued-file" key={`${file.name}-${file.size}`}><span className="doc-icon"><FileText size={16} /></span><span><strong>{file.name}</strong><small>{fileSize(file.size)}</small></span><button type="button" className="icon-button" aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((item) => item !== file))}><X size={16} /></button></div>)}</div>}
-          {error && <p className="inline-error" role="alert">{error}</p>}
-          <footer className="modal-footer">
-            <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
-            <button type="button" className="button button-primary" disabled={!files.length || busy} onClick={() => void submit()}><Upload size={15} />Upload files</button>
-          </footer>
+    <Modal title={item.filename} subtitle={projectLabel(project)} onClose={onClose} labelledBy="docs-preview-document-title" className="project-file-modal">
+      <div className="modal-body">
+        <div className="document-preview-icon"><FileText size={24} /></div>
+        <div className="document-preview-details">
+          <span><strong>Added by</strong>{item.uploader?.name ?? 'Unknown'}</span>
+          <span><strong>Date added</strong>{date.format(new Date(item.createdAt))}</span>
+          <span><strong>File size</strong>{fileSize(item.sizeBytes)}</span>
         </div>
-      </Modal>
-    </SectionErrorBoundary>
+        {preview && <pre className="project-file-text">{preview}</pre>}
+        {error && <p role="alert" className="inline-error">{error}</p>}
+        <footer className="modal-footer">
+          <button type="button" className="button button-secondary" onClick={onClose}>Close</button>
+          {item.mediaType === 'text/plain' && !preview &&
+            <button type="button" className="button button-secondary" disabled={busy} onClick={() => void openFile(true)}>Preview</button>}
+          <button type="button" className="button button-primary" disabled={busy} onClick={() => void openFile(false)}>
+            <Download size={15} />{busy ? 'Loading…' : 'Download'}
+          </button>
+        </footer>
+      </div>
+    </Modal>
   )
 }
 
-// Loads the project document list and manages table search, preview, and upload state.
-export default function Documentation() {
-  const [documents, setDocuments] = useState<DocumentationRecord[]>([])
+function AddDocumentationModal({ project, onClose, onAdd }: {
+  project: DocumentProject; onClose: () => void; onAdd: (documents: ProjectDocument[]) => void
+}) {
+  const [files, setFiles] = useState<File[]>([])
+  const [dragging, setDragging] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  const input = useRef<HTMLInputElement>(null)
+
+  function queueFiles(list: FileList | null) {
+    if (!list?.length || pending.current) return
+    const queued = new Map(files.map((file) => [fileKey(file), file]))
+    for (const file of Array.from(list)) queued.set(fileKey(file), file)
+    const next = [...queued.values()]
+    const message = validateFiles(next)
+    setError(message)
+    if (!message) setFiles(next)
+  }
+
+  async function submit() {
+    if (pending.current || !files.length) return
+    pending.current = true
+    setBusy(true)
+    setError('')
+    try {
+      const saved = await addDocumentation(project, files)
+      onAdd(saved)
+      onClose()
+    } catch (reason) {
+      setError(documentError(reason))
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Add documentation" subtitle={projectLabel(project)} onClose={() => { if (!pending.current) onClose() }} labelledBy="docs-add-document-title">
+      <div className="modal-body" aria-busy={busy}>
+        <div className={`upload-dropzone${dragging ? ' dragging' : ''}`}
+          onDragOver={(event) => { event.preventDefault(); setDragging(true) }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => { event.preventDefault(); setDragging(false); queueFiles(event.dataTransfer.files) }}>
+          <span className="upload-icon"><Upload size={19} /></span>
+          <strong>Drag and drop files here</strong>
+          <button type="button" disabled={busy} className="inline-button browse-files" onClick={() => input.current?.click()}>Browse files</button>
+          <small>PDF, DOCX, XLSX, PPTX or TXT · Up to 5 files · 10 MB each</small>
+          <input ref={input} className="visually-hidden" type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt" multiple disabled={busy}
+            aria-label="Browse files to upload" onChange={(event) => { queueFiles(event.target.files); event.target.value = '' }} />
+        </div>
+        {files.length > 0 && <div className="queued-files" aria-label="Files to upload">
+          {files.map((file) => <div className="queued-file" key={fileKey(file)}>
+            <span className="doc-icon"><FileText size={16} /></span>
+            <span><strong>{file.name}</strong><small>{fileSize(file.size)}</small></span>
+            <button type="button" className="icon-button" disabled={busy} aria-label={`Remove ${file.name}`}
+              onClick={() => { setFiles((current) => current.filter((item) => item !== file)); setError('') }}><X size={16} /></button>
+          </div>)}
+        </div>}
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        <footer className="modal-footer">
+          <button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="button" className="button button-primary" disabled={!files.length || busy} onClick={() => void submit()}>
+            <Upload size={15} />{busy ? 'Uploading…' : 'Upload files'}
+          </button>
+        </footer>
+      </div>
+    </Modal>
+  )
+}
+
+export default function Documentation({ library }: { library: DocumentLibrary }) {
+  const { project, documents, loading, error } = library
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState(false)
-  const [previewing, setPreviewing] = useState<DocumentationRecord | null>(null)
-  const [project, setProject] = useState<ProjectMetadata | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let active = true
-    void Promise.all([getDocuments(), getWorkspaceContext()]).then(([result, workspaceResult]) => {
-      if (!active) return
-      setLoading(false)
-      if (result.error || workspaceResult.error) setError(result.error ?? workspaceResult.error ?? 'Unable to load documentation.')
-      else {
-        setDocuments(result.data ?? [])
-        setProject(workspaceResult.data?.project ?? null)
-      }
-    })
-    return () => { active = false }
-  }, [])
-  const filtered = useMemo(() => documents.filter((document) =>
-    `${document.title} ${document.addedBy}`.toLowerCase().includes(query.trim().toLowerCase())), [documents, query])
+  const [previewing, setPreviewing] = useState<ProjectDocument | null>(null)
+  const filtered = documents.filter((item) =>
+    `${item.filename} ${item.uploader?.name ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
+  if (!library.signedIn) return (
+    <section className="panel-card">
+      <h2>Documentation</h2>
+      <p>Project files require a real account. <Link className="document-link" to="/sign-in">Sign in</Link></p>
+    </section>
+  )
+
   return (
-    <div className="feature-page">
-      <div className="page-heading"><div><h1>Documentation</h1></div><button type="button" className="button button-primary" onClick={() => setAdding(true)}><Plus size={17} />Add documentation</button></div>
-      {error && <p className="inline-error" role="alert">{error}</p>}
+    <div className="feature-page project-files">
+      <div className="page-heading">
+        <h1>Documentation</h1>
+        {project && !project.archivedAt && !error &&
+          <button type="button" className="button button-primary" onClick={() => setAdding(true)}><Plus size={17} />Add documentation</button>}
+      </div>
       <section className="panel-card">
-        <div className="table-toolbar"><SearchInput id="docs-search" value={query} onChange={setQuery} placeholder="Search documents..." /><span className="muted">{filtered.length} documents</span></div>
-        {loading ? <p className="empty-state" role="status">Loading documents...</p> : <DocsTable documents={filtered} onOpen={setPreviewing} />}
+        <div className="project-file-source">
+          <strong>{projectLabel(project)}</strong>
+          {!loading && <button className="button button-secondary" type="button" onClick={library.reload}>
+            <RefreshCw size={14} />{error ? 'Retry' : 'Refresh'}
+          </button>}
+        </div>
+        {loading && <p className="empty-state" role="status">Loading project files…</p>}
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        {!loading && !error && project && <>
+          <div className="table-toolbar">
+            <SearchInput id="docs-search" value={query} onChange={setQuery} placeholder="Search documents..." />
+            <span className="muted">{filtered.length} documents</span>
+          </div>
+          <div className="table-scroll" role="region" aria-label="Project documents" tabIndex={0}>
+            <table className="data-table">
+              <thead><tr><th>Document</th><th>Added by</th><th>Date added</th><th>Size</th></tr></thead>
+              <tbody>{filtered.map((item) => <tr key={item.id}>
+                <td data-label="Document"><span className="doc-title"><span className="doc-icon"><FileText size={17} /></span>
+                  <button type="button" className="document-link" aria-label={`Open ${item.filename}`} onClick={() => setPreviewing(item)}>{item.filename}</button>
+                </span></td>
+                <td data-label="Added by">{item.uploader?.name ?? 'Unknown'}</td>
+                <td data-label="Date added" className="numeric-date">{date.format(new Date(item.createdAt))}</td>
+                <td data-label="Size">{fileSize(item.sizeBytes)}</td>
+              </tr>)}</tbody>
+            </table>
+            {!filtered.length && <p className="empty-state roomy">{query ? 'No matching documents.' : 'No documents in this project yet.'}</p>}
+          </div>
+        </>}
       </section>
-      {adding && project && <AddDocumentationModal project={project} onClose={() => setAdding(false)} onAdd={(added) => setDocuments((current) => [...added, ...current])} />}
-      {previewing && project && <DocumentPreviewModal document={previewing} project={project} onClose={() => setPreviewing(null)} />}
+      {adding && project && <AddDocumentationModal project={project} onClose={() => setAdding(false)} onAdd={library.uploaded} />}
+      {previewing && project && <DocumentPreviewModal item={previewing} project={project} onClose={() => setPreviewing(null)} />}
     </div>
   )
 }

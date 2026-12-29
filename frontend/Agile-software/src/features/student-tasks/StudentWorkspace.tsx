@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, FileText, House, Search, Settings, SquareCheck, Users } from 'lucide-react'
+import { Bookmark, FileText, House, Search, Settings, SquareCheck, Users } from 'lucide-react'
 import type { ProjectMetadata } from '../../types'
 import './StudentWorkspace.css'
 
@@ -42,7 +42,7 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
       <div className="sw-main">
         <header className="sw-top">
           <span className="sw-crumb">Workspace <i>/</i> <b>{project.title}</b></span>
-          {tab === 'Tasks' && (
+          {!leader && tab === 'Tasks' && (
             <label><Search /><input type="search" aria-label="Search tasks" placeholder="Search tasks by key or title" value={query} onChange={(event) => onQuery(event.target.value)} /></label>
           )}
           <span className="sw-avatar">{initials}</span>

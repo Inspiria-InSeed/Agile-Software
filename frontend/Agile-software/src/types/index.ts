@@ -71,6 +71,7 @@ export interface WorkspaceContext {
 }
 
 export interface UserStory {
+  createdAt?: string
   id: string
   key: string
   projectId: string
@@ -81,6 +82,7 @@ export interface UserStory {
 export type TaskStatus = 'To do' | 'In progress' | 'In review' | 'Complete' | 'Changes requested'
 
 export interface Sprint {
+  createdAt?: string
   id: string
   projectId: string
   number: number
@@ -92,6 +94,8 @@ export interface Sprint {
 }
 
 export interface TaskItem {
+  createdAt?: string
+  sprintName?: string
   id: string
   key: string
   projectId: string

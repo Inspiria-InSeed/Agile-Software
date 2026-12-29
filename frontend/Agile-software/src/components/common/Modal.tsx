@@ -10,9 +10,10 @@ interface Props {
   labelledBy: string
   subtitle?: string
   className?: string
+  busy?: boolean
 }
 
-export default function Modal({ title, onClose, children, labelledBy, subtitle, className }: Props) {
+export default function Modal({ title, onClose, children, labelledBy, subtitle, className, busy }: Props) {
   const dialogRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -20,23 +21,23 @@ export default function Modal({ title, onClose, children, labelledBy, subtitle, 
     const closeButton = dialogRef.current?.querySelector<HTMLButtonElement>('[data-modal-close]')
     closeButton?.focus()
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (!busy && event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', closeOnEscape)
     return () => {
       document.removeEventListener('keydown', closeOnEscape)
       previouslyFocused?.focus()
     }
-  }, [onClose])
+  }, [onClose, busy])
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose()
+      if (!busy && event.target === event.currentTarget) onClose()
     }}>
       <section className={`modal-card${className ? ` ${className}` : ''}`} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
         <header className="modal-header">
           <div><h2 id={labelledBy}>{title}</h2>{subtitle && <p className="modal-subtitle">{subtitle}</p>}</div>
-          <button className="icon-button" data-modal-close type="button" onClick={onClose} aria-label={`Close ${title} dialog`}><X size={19} /></button>
+          <button className="icon-button" data-modal-close disabled={busy} type="button" onClick={onClose} aria-label={`Close ${title} dialog`}><X size={19} /></button>
         </header>
         {children}
       </section>

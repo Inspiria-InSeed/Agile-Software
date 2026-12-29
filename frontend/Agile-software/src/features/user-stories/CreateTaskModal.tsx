@@ -1,9 +1,8 @@
-// Story-bound task creation collects project-team assignees and submits through the task API.
-import { useEffect, useState } from 'react'
-import { createTask, getTaskBoard } from '../../api/tasksApi'
+import { useState } from 'react'
+import { createTask } from '../../api/tasksApi'
 import Modal from '../../components/common/Modal'
 import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
-import type { AssigneeOption, ProjectMetadata, UserStory } from '../../types'
+import type { ProjectMetadata, UserStory } from '../../types'
 
 interface Props {
   project: ProjectMetadata
@@ -13,24 +12,10 @@ interface Props {
 }
 
 export default function CreateTaskModal({ project, story, onClose, onCreated }: Props) {
-  const [assignees, setAssignees] = useState<AssigneeOption[]>([])
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [assigneeId, setAssigneeId] = useState('')
-  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    let active = true
-    void getTaskBoard(project.id).then((result) => {
-      if (!active) return
-      setLoading(false)
-      if (result.error || !result.data) setError(result.error ?? 'Unable to load assignees.')
-      else setAssignees(result.data.assignees)
-    })
-    return () => { active = false }
-  }, [project.id])
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -44,7 +29,6 @@ export default function CreateTaskModal({ project, story, onClose, onCreated }: 
         storyId: story.id,
         title: trimmedTitle,
         description: description.trim(),
-        assigneeId: assigneeId || null,
       })
       if (result.error || !result.data) {
         setError(result.error ?? 'Unable to create the task.')
@@ -60,7 +44,7 @@ export default function CreateTaskModal({ project, story, onClose, onCreated }: 
 
   return (
     <SectionErrorBoundary section="Create task dialog">
-      <Modal
+      <Modal busy={busy}
         title="Create task"
         subtitle={`${story.key} · ${story.title}`}
         onClose={onClose}
@@ -87,23 +71,12 @@ export default function CreateTaskModal({ project, story, onClose, onCreated }: 
             rows={3}
           />
 
-          <label className="field-label" htmlFor="stories-task-assignee">Assignee</label>
-          <select
-            id="stories-task-assignee"
-            className="text-input"
-            value={assigneeId}
-            onChange={(event) => setAssigneeId(event.target.value)}
-            disabled={loading || !!error}
-          >
-            <option value="">Unassigned</option>
-            {assignees.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}
-          </select>
-          {loading && <p className="muted" role="status">Loading assignees...</p>}
+          <p className="muted">Team members can claim this task after you create it.</p>
           {error && <p className="inline-error" role="alert">{error}</p>}
 
           <footer className="modal-footer">
-            <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="button button-primary" disabled={!title.trim() || busy || loading}>
+            <button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button>
+            <button type="submit" className="button button-primary" disabled={!title.trim() || busy}>
               {busy ? 'Creating...' : 'Create task'}
             </button>
           </footer>

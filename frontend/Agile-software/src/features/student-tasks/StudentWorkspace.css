@@ -1,8 +1,11 @@
 .sw { --ink: #0b1550; --brand: #0647f2; --line: #c5cfee; display: flex; min-height: 100vh; background: #fff; color: var(--ink); text-align: left; font-size: clamp(12px, min(1.39vw, 2.22vh), 22px); }
+/* Hidden overflow on body creates a scroll container that breaks sticky navigation. */
+body:has(.sw) { overflow-x: clip; }
 .sw * { box-sizing: border-box; }
 .sw svg { width: 1.25em; height: 1.25em; flex: none; }
-.sw button, .sw input { font: inherit; color: inherit; }
-.sw-side { display: flex; flex-direction: column; justify-content: space-between; width: 12.6em; flex: none; background: #022a7e; color: #fff; padding: 6.3em .6em 1.2em; position: sticky; top: 0; height: 100vh; }
+.sw button, .sw input { font: inherit; }
+:where(.sw) button, :where(.sw) input { color: inherit; }
+.sw-side { display: flex; flex-direction: column; justify-content: space-between; width: 12.6em; flex: none; background: #022a7e; color: #fff; padding: 6.3em .6em 1.2em; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; }
 .sw-side a { display: flex; align-items: center; gap: 1em; padding: .55em 1em; margin-bottom: .9em; border-radius: .35em; color: #fff; text-decoration: none; }
 .sw-side a.active { background: #1c63d5; box-shadow: inset .3em 0 #ffd45c; font-weight: 700; }
 .sw-user { display: flex; align-items: center; gap: .9em; padding: 1.4em .4em 0; border-top: 1px solid #7f93c8; }
@@ -41,3 +44,21 @@
   .sw-project > div { border: 0; padding: 0; }
 }
 .sw .button-primary { color: #fff; }
+
+/* Match the saved app theme when the project uses its own navigation. */
+:root[data-theme='dark'] .sw {
+  --ink: #e5ecf5;
+  --brand: #a9c2ff;
+  --line: var(--border);
+  background: var(--page);
+}
+:root[data-theme='dark'] .sw-side { background: var(--navy); }
+:root[data-theme='dark'] .sw-avatar { background: #203f73; color: #e5ecff; }
+:root[data-theme='dark'] .sw-top,
+:root[data-theme='dark'] .sw-top label { background: var(--surface); border-color: var(--border); }
+:root[data-theme='dark'] .sw-tabs button.active {
+  background-image: linear-gradient(90deg, #ffc928 35%, var(--brand) 35%);
+}
+:root[data-theme='dark'] .sprint-summary-meta,
+:root[data-theme='dark'] .sprint-progress-copy { color: var(--muted); }
+:root[data-theme='dark'] .story-back-link { color: #a9c2ff; }
