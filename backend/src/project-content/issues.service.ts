@@ -1,5 +1,7 @@
 import {
+  BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,10 +9,12 @@ import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TeamScopeService } from '../auth/team-scope.service';
 import type {
+  AssignTaskDto,
   CreateStoryDto,
   CreateTaskDto,
   ListTasksDto,
   SearchContentDto,
+  UpdateTaskPriorityDto,
   UpdateTaskStatusDto,
 } from './dto/project-content.dto';
 import { allocateIssueNumber, issueKey } from './issue-number';
@@ -30,6 +34,7 @@ const taskSelect = {
   ...storySelect,
   status: true,
   priority: true,
+  storyPoints: true,
   assigneeId: true,
   dueDate: true,
   assignee: { select: { id: true, name: true } },
@@ -57,7 +62,7 @@ const taskSelect = {
 type StoryRecord = Prisma.IssueGetPayload<{ select: typeof storySelect }>;
 type TaskRecord = Prisma.IssueGetPayload<{ select: typeof taskSelect }>;
 
-function storyView(record: StoryRecord, projectKey: string) {
+function storyView<T extends StoryRecord>(record: T, projectKey: string) {
   const { issueNumber, ...story } = record;
   return { ...story, key: issueKey(projectKey, issueNumber) };
 }
@@ -153,23 +158,114 @@ export class IssuesService {
     );
   }
 
-    async createTask(
+  // The guard resolves the task or story. Recheck the URL project, current
+  // appointment and both memberships under the same locks as the write.
+  private async checkTaskTeam(
+    tx: Prisma.TransactionClient,
     actorId: string,
     projectId: string,
-    storyId: string,
-    dto: CreateTaskDto,
+    access: 'LEADER' | 'MEMBER',
+    assigneeId: string = actorId,
   ) {
+    const [team] = await tx.$queryRaw<{ id: string; key: string }[]>`
+      SELECT t.id, p.key
+      FROM projects p
+      JOIN teams t ON t.id = p.owning_team_id
+      WHERE p.id = ${projectId}::uuid AND p.archived_at IS NULL
+        AND (${access === 'MEMBER'}::boolean OR t.leader_id = ${actorId}::uuid)
+      FOR SHARE OF p, t
+    `;
+    if (!team) throw new ForbiddenException('You cannot modify tasks for this project.');
+
+    const members = await tx.$queryRaw<{ id: string }[]>`
+      SELECT u.id
+      FROM team_memberships m
+      JOIN users u ON u.id = m.user_id
+      WHERE m.team_id = ${team.id}::uuid
+        AND u.id IN (${actorId}::uuid, ${assigneeId}::uuid)
+        AND u.status = 'ACTIVE' AND u.global_role = 'STUDENT'
+      ORDER BY u.id
+      FOR SHARE OF m, u
+    `;
+    if (!members.some((m) => m.id === actorId.toLowerCase())) {
+      throw new ForbiddenException('Your team membership has changed.');
+    }
+    if (!members.some((m) => m.id === assigneeId.toLowerCase())) {
+      throw new BadRequestException('Choose an active member of this project team.');
+    }
+    return team.key;
+  }
+
+  // Read back the persisted row (including updatedAt) before releasing the write lock.
+  private async savedTask(tx: Prisma.TransactionClient, taskId: string, key: string) {
+    const task = await tx.issue.findUniqueOrThrow({
+      where: { id: taskId },
+      select: taskSelect,
+    });
+    return taskView(task, key);
+  }
+
+  private async logAssignment(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    projectId: string,
+    taskId: string,
+    from: string | null,
+    to: string,
+  ) {
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        action: from ? 'TASK_REASSIGNED' : 'TASK_ASSIGNED',
+        targetType: 'TASK',
+        targetId: taskId,
+        metadata: { projectId, previousAssigneeId: from, assigneeId: to },
+      },
+    });
+  }
+
+  async assignTask(actorId: string, projectId: string, taskId: string, dto: AssignTaskDto) {
+    const from = dto.expectedAssigneeId?.toLowerCase() ?? null;
+    const to = dto.assigneeId.toLowerCase();
+    if (from === to) throw new BadRequestException('Choose a different assignee.');
+
+    return this.prisma.$transaction(async (tx) => {
+      const key = await this.checkTaskTeam(tx, actorId, projectId, 'LEADER', to);
+      // A teammate may have claimed the task or started work since the dialog opened.
+      const { count } = await tx.issue.updateMany({
+        where: {
+          id: taskId,
+          projectId,
+          type: 'TASK',
+          archivedAt: null,
+          assigneeId: from,
+          ...(dto.expectedStatus ? { status: dto.expectedStatus } : {}),
+        },
+        data: { assigneeId: to },
+      });
+      if (!count) {
+        throw new ConflictException(
+          'The task or its assignee changed. Refresh and check the task before retrying.',
+        );
+      }
+      await this.logAssignment(tx, actorId, projectId, taskId, from, to);
+      return this.savedTask(tx, taskId, key);
+    });
+  }
+
+  async createTask(actorId: string, projectId: string, storyId: string, dto: CreateTaskDto) {
     return this.prisma.$transaction(
       async (tx) => {
-        const [project] = await tx.$queryRaw<
-          { key: string; archivedAt: Date | null }[]
-        >`
+        const [project] = await tx.$queryRaw<{ key: string; archivedAt: Date | null }[]>`
         SELECT key, archived_at AS "archivedAt" FROM projects
         WHERE id = ${projectId}::uuid FOR UPDATE
       `;
         if (!project) throw new NotFoundException('Project not found');
         if (project.archivedAt)
           throw new ConflictException('Archived projects cannot receive tasks');
+
+        const assigneeId = dto.assigneeId?.toLowerCase() ?? null;
+        await this.checkTaskTeam(tx, actorId, projectId, 'LEADER', assigneeId ?? actorId);
 
         // The story must be an active story of this same project.
         const story = await tx.issue.findFirst({
@@ -189,6 +285,7 @@ export class IssuesService {
             priority: dto.priority ?? 'MEDIUM',
             storyPoints: dto.storyPoints ?? null,
             parentStoryId: storyId,
+            assigneeId,
           },
           select: taskSelect,
         });
@@ -201,10 +298,48 @@ export class IssuesService {
             metadata: { projectId, storyId, issueNumber },
           },
         });
+        if (assigneeId) {
+          await this.logAssignment(tx, actorId, projectId, task.id, null, assigneeId);
+        }
         return taskView(task, project.key);
       },
       { isolationLevel: 'ReadCommitted', maxWait: 10000, timeout: 10000 },
     );
+  }
+
+  async updateTaskPriority(
+    actorId: string,
+    projectId: string,
+    taskId: string,
+    dto: UpdateTaskPriorityDto,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const key = await this.checkTaskTeam(tx, actorId, projectId, 'LEADER');
+      const where = { id: taskId, projectId, type: 'TASK', archivedAt: null };
+      const task = await tx.issue.findFirst({ where, select: { priority: true, id: true } });
+      if (!task) throw new NotFoundException('Task not found');
+      if (dto.expectedPriority && task.priority !== dto.expectedPriority) {
+        throw new ConflictException('Priority changed. Check the refreshed task.');
+      }
+      if (task.priority !== dto.priority) {
+        const changed = await tx.issue.updateMany({
+          where: { ...where, priority: task.priority },
+          data: { priority: dto.priority },
+        });
+        if (!changed.count)
+          throw new ConflictException('Task changed. Refresh and try again.');
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: 'TASK_PRIORITY_CHANGED',
+            targetType: 'TASK',
+            targetId: task.id,
+            metadata: { projectId, from: task.priority, to: dto.priority },
+          },
+        });
+      }
+      return this.savedTask(tx, taskId, key);
+    });
   }
 
   async updateTaskStatus(
@@ -213,20 +348,33 @@ export class IssuesService {
     taskId: string,
     dto: UpdateTaskStatusDto,
   ) {
-    await this.prisma.$transaction(
+    return this.prisma.$transaction(
       async (tx) => {
+        const key = await this.checkTaskTeam(tx, actorId, projectId, 'MEMBER');
         const task = await tx.issue.findFirst({
           where: { id: taskId, projectId, type: 'TASK', archivedAt: null },
-          select: { status: true },
+          select: taskSelect,
         });
         if (!task) throw new NotFoundException('Task not found');
-        if (task.status === dto.status) return;
+        if (task.assigneeId !== actorId.toLowerCase()) {
+          throw new ForbiddenException('Only the current assignee can change task progress.');
+        }
+        if (task.status === dto.status) return taskView(task, key);
 
-        await tx.issue.update({
-          where: { id: taskId },
+        // A former assignee must not change progress after a concurrent handoff.
+        const { count } = await tx.issue.updateMany({
+          where: {
+            id: taskId,
+            projectId,
+            type: 'TASK',
+            archivedAt: null,
+            assigneeId: actorId,
+            status: task.status,
+          },
           data: { status: dto.status },
-          select: { id: true },
         });
+        if (!count)
+          throw new ConflictException('Task changed. Refresh before saving progress.');
         await tx.auditLog.create({
           data: {
             actorId,
@@ -236,15 +384,16 @@ export class IssuesService {
             metadata: { projectId, from: task.status, to: dto.status },
           },
         });
+        return this.savedTask(tx, taskId, key);
       },
       { isolationLevel: 'ReadCommitted', maxWait: 10000, timeout: 10000 },
     );
-    return this.getTask(actorId, projectId, taskId);
   }
-  
+
   async claimTask(actorId: string, projectId: string, taskId: string) {
-    await this.prisma.$transaction(
+    return this.prisma.$transaction(
       async (tx) => {
+        const key = await this.checkTaskTeam(tx, actorId, projectId, 'MEMBER');
         // Atomic: only an unassigned TODO task of this project can be claimed.
         // If two people click at once, only one update matches.
         const { count } = await tx.issue.updateMany({
@@ -271,10 +420,10 @@ export class IssuesService {
             metadata: { projectId },
           },
         });
+        return this.savedTask(tx, taskId, key);
       },
       { isolationLevel: 'ReadCommitted', maxWait: 10000, timeout: 10000 },
     );
-    return this.getTask(actorId, projectId, taskId);
   }
 
   private async getProjectKey(userId: string, projectId: string) {

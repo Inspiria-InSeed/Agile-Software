@@ -16,10 +16,12 @@ import type { Request } from 'express';
 import type { VerifiedAccessIdentity } from '../auth/access-token-verification.service';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import {
+  AssignTaskDto,
   CreateStoryDto,
   CreateTaskDto,
   ListTasksDto,
   SearchContentDto,
+  UpdateTaskPriorityDto,
   UpdateTaskStatusDto,
 } from './dto/project-content.dto';
 import { IssuesService } from './issues.service';
@@ -101,10 +103,34 @@ export class IssuesController {
     return this.issues.createTask(req.user.userId, projectId, storyId, dto);
   }
 
+  @Patch('tasks/:taskId/assignee')
+  @RequirePermission('task:assign', { param: 'taskId' })
+  @ApiOperation({ summary: 'Assign or reassign a task to an active project team member' })
+  assignTask(
+    @Req() req: AuthenticatedRequest,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Param('taskId', new ParseUUIDPipe()) taskId: string,
+    @Body() dto: AssignTaskDto,
+  ) {
+    return this.issues.assignTask(req.user.userId, projectId, taskId, dto);
+  }
+
+  @Patch('tasks/:taskId/priority')
+  @RequirePermission('task:manage', { param: 'taskId' })
+  @ApiOperation({ summary: 'Update a task priority as the project team leader' })
+  updateTaskPriority(
+    @Req() req: AuthenticatedRequest,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Param('taskId', new ParseUUIDPipe()) taskId: string,
+    @Body() dto: UpdateTaskPriorityDto,
+  ) {
+    return this.issues.updateTaskPriority(req.user.userId, projectId, taskId, dto);
+  }
+
   @Patch('tasks/:taskId/status')
   @RequirePermission('task:update-progress', { param: 'taskId' })
   @ApiOperation({
-    summary: 'Change a task status (Team Leader, or a student on their own task)',
+    summary: 'Update progress on a task assigned to you (student or Team Leader)',
   })
   updateTaskStatus(
     @Req() req: AuthenticatedRequest,

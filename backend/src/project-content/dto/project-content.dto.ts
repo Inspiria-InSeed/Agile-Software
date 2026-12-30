@@ -27,7 +27,32 @@ export const TASK_STATUSES = [
 
 export const TASK_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'] as const;
 
+export class AssignTaskDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  assigneeId!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'For reassignment, send the current owner ID. Omit or use null for an unassigned task.',
+  })
+  @IsOptional()
+  @IsUUID()
+  expectedAssigneeId?: string | null;
+
+  @ApiPropertyOptional({ enum: TASK_STATUSES })
+  @IsOptional()
+  @IsIn(TASK_STATUSES)
+  expectedStatus?: (typeof TASK_STATUSES)[number];
+}
+
 export class CreateTaskDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  assigneeId?: string;
+
   @ApiProperty({ example: 'Build the login form', maxLength: 200 })
   @Transform(({ value }: { value: unknown }) => trim(value))
   @IsString()
@@ -53,6 +78,17 @@ export class CreateTaskDto {
   @Min(0)
   @Max(100)
   storyPoints?: number;
+}
+
+export class UpdateTaskPriorityDto {
+  @ApiProperty({ enum: TASK_PRIORITIES })
+  @IsIn(TASK_PRIORITIES)
+  priority!: (typeof TASK_PRIORITIES)[number];
+
+  @ApiPropertyOptional({ enum: TASK_PRIORITIES })
+  @IsOptional()
+  @IsIn(TASK_PRIORITIES)
+  expectedPriority?: (typeof TASK_PRIORITIES)[number];
 }
 
 export class UpdateTaskStatusDto {
