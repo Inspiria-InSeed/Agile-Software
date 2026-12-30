@@ -1,11 +1,12 @@
+import ProjectSearch from './ProjectSearch'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bookmark, FileText, House, Search, Settings, SquareCheck, Users } from 'lucide-react'
+import { Bookmark, Calendar, ChevronRight, FileText, House, PanelsTopLeft, Search, Settings, SquareCheck, Users } from 'lucide-react'
 import type { ProjectMetadata } from '../../types'
 import './StudentWorkspace.css'
 
 const tabs = [
-  { name: 'Overview', icon: FileText },
+  { name: 'Overview', icon: PanelsTopLeft },
   { name: 'User stories', icon: Bookmark },
   { name: 'Tasks', icon: SquareCheck },
   { name: 'Teams', icon: Users },
@@ -26,8 +27,17 @@ interface Props {
   leader?: boolean
 }
 
+const formatDate = (value: string) => {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export default function StudentWorkspace({ project, teamName, userName, tab, onTab, query, onQuery, children, leader }: Props) {
   const initials = userName.split(' ').map((part) => part[0]).join('').slice(0, 2)
+  const role = leader ? 'Team leader' : 'Student'
+  const created = formatDate(project.createdAt)
 
   return (
     <div className="sw">
@@ -36,15 +46,19 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
           <Link className="active" to="/workspace"><House />Workspace</Link>
           <Link to="/settings"><Settings />Settings</Link>
         </nav>
-        <div className="sw-user"><span className="sw-avatar">{initials}</span><span>{userName}<small>{leader ? 'Team leader' : 'Student'}</small></span></div>
+        <div className="sw-user"><span className="sw-avatar">{initials}</span><span>{userName}<small>{role}</small></span></div>
       </aside>
 
       <div className="sw-main">
         <header className="sw-top">
-          <span className="sw-crumb">Workspace <i>/</i> <b>{project.title}</b></span>
+          <span className="sw-crumb"><Link to="/workspace">Workspace</Link><ChevronRight /><b>{project.title}</b></span>
           {!leader && tab === 'Tasks' && (
             <label><Search /><input type="search" aria-label="Search tasks" placeholder="Search tasks by key or title" value={query} onChange={(event) => onQuery(event.target.value)} /></label>
-          )}
+         
+         )}
+         {(leader || tab !== 'Tasks') && (
+  <ProjectSearch />
+)}
           <span className="sw-avatar">{initials}</span>
         </header>
 
@@ -53,7 +67,12 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
             <span className="sw-code">{project.code}</span>
             <div>
               <h1>{project.title}</h1>
-              <p>{project.description} · {teamName}</p>
+              <p>{project.description}</p>
+              <div className="sw-meta">
+                <span className="sw-pill">{project.status}</span>
+                {created && <span><Calendar />Created {created}</span>}
+                <span><Users />{teamName} · {leader ? 'Team leader' : 'Member'}</span>
+              </div>
             </div>
           </div>
           <nav className="sw-tabs">

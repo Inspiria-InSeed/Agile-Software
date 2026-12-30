@@ -20,6 +20,7 @@ import Documentation from '../features/documentation/Documentation'
 import Tasks from '../features/tasks/Tasks'
 import StudentTasks from '../features/student-tasks/StudentTasks'
 import StudentWorkspace from '../features/student-tasks/StudentWorkspace'
+import TeamAllocation from '../features/student-tasks/TeamAllocation'
 import UserStories from '../features/user-stories/UserStories'
 import WorkspaceTeams from '../features/workspace-teams/WorkspaceTeams'
 import type { Sprint, TaskItem, Team, UserStory, WorkspaceContext } from '../types'
@@ -165,6 +166,24 @@ function LiveOverview({ live, documents, onOpenTasks }: {
   return <ProjectOverview context={live.context} entries={entries} assignedTeam={roster(live.team)}
     tasks={board.tasks} stories={stories} sprints={board.sprints} onOpenTasks={onOpenTasks}/>
 }
+function LeaderTeam({ live, onViewTasks }: { live: LiveProject; onViewTasks: () => void }) {
+  const id = live.record.id
+  const load = useCallback(() => loadBoard(id, true), [id])
+  const board = useResource(load)
+  const team = roster(live.team)
+  if (!team) return <p className="empty-state">No team assigned.</p>
+  if (!board.data) return <RequestState {...board} retry={board.reload}/>
+  const tasks = board.data.tasks.map((task) => ({
+    id: task.id,
+    code: task.key,
+    title: task.title,
+    assigneeId: task.assigneeId,
+    status: task.status === TASK_STATUS_LABELS.complete ? 'done' as const
+      : task.status === TASK_STATUS_LABELS.todo ? 'todo' as const
+      : 'in-progress' as const,
+  }))
+  return <TeamAllocation teamName={team.name} members={team.members} tasks={tasks} onViewTasks={onViewTasks}/>
+}
 
 export default function WorkspacePage() {
   const [params] = useSearchParams()
@@ -213,7 +232,9 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
     {tab === 'User stories' && !student && <UserStories project={context.project} leader={leader} archived={Boolean(record.archivedAt)}/>}
     {tab === 'Teams' && (user.role === 'Teacher'
       ? <WorkspaceTeams project={record} onChange={reload}/>
-      : <TeamRoster team={roster(live.team)}/>)}
+      : leader
+        ? <LeaderTeam live={live} onViewTasks={() => changeTab('Tasks')}/>
+        : <TeamRoster team={roster(live.team)}/>)}
     {tab === 'Documentation' && <Documentation library={library}/>}
   </SectionErrorBoundary>
   if (student || leader) return (
