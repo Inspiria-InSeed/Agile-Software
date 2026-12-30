@@ -8,6 +8,7 @@ import RequestState from '../components/common/RequestState'
 import Modal from '../components/common/Modal'
 import AppShell from '../components/layout/AppShell'
 import './LiveWorkspace.css'
+import StudentHome from '../features/student-tasks/StudentHome'
 
 function CreateProject({ close }: { close: () => void }) {
   const navigate = useNavigate()
@@ -43,6 +44,7 @@ export default function WorkspaceHomePage() {
   const teacher = user?.globalRole === 'TEACHER'
   const projects = useResource(api.projects)
   const [creating, setCreating] = useState(false)
+  if (user && !teacher) return <StudentHome userId={user.id} userName={user.name}/>
   return <AppShell>
     <div className="workspace-dashboard">
       <header className="page-heading">
