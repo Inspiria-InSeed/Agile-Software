@@ -190,14 +190,17 @@ export default function Documentation({ library }: { library: DocumentLibrary })
           </div>
           <div className="table-scroll" role="region" aria-label="Project documents" tabIndex={0}>
             <table className="data-table">
-              <thead><tr><th>Document</th><th>Added by</th><th>Date added</th><th>Size</th></tr></thead>
+                            <thead><tr><th>Document</th><th>Added by</th><th>Date added</th></tr></thead>
               <tbody>{filtered.map((item) => <tr key={item.id}>
-                <td data-label="Document"><span className="doc-title"><span className="doc-icon"><FileText size={17} /></span>
-                  <button type="button" className="document-link" aria-label={`Open ${item.filename}`} onClick={() => setPreviewing(item)}>{item.filename}</button>
+                <td data-label="Document"><span className="doc-title">
+                  <span className={`doc-icon${item.filename.toLowerCase().endsWith('.pdf') ? ' pdf' : ''}`}><FileText size={17} /></span>
+                  <span className="doc-name">
+                    <button type="button" className="document-link" aria-label={`Open ${item.filename}`} onClick={() => setPreviewing(item)}>{item.filename}</button>
+                    <small>{fileSize(item.sizeBytes)}</small>
+                  </span>
                 </span></td>
                 <td data-label="Added by">{item.uploader?.name ?? 'Unknown'}</td>
                 <td data-label="Date added" className="numeric-date">{date.format(new Date(item.createdAt))}</td>
-                <td data-label="Size">{fileSize(item.sizeBytes)}</td>
               </tr>)}</tbody>
             </table>
             {!filtered.length && <p className="empty-state roomy">{query ? 'No matching documents.' : 'No documents in this project yet.'}</p>}
