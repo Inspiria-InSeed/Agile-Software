@@ -6,6 +6,7 @@ import { useResource } from '../../components/common/useResource'
 import RequestState from '../../components/common/RequestState'
 import { sprintDates } from '../../utils/sprintDates'
 import ProjectSearch from './ProjectSearch'
+import NoProjectAssigned from './NoProjectAssigned'
 import { summarise } from './homeSummary'
 import './StudentWorkspace.css'
 import './StudentHome.css'
@@ -54,7 +55,8 @@ export default function StudentHome({ userId, userName }: { userId: string; user
           <h1>Student workspace</h1>
           <p className="sh-muted">Welcome back, {userName.split(' ')[0]}.</p>
           <RequestState {...result} retry={result.reload} />
-          {home && <>
+                    {home && !home.projects.length && <NoProjectAssigned />}
+          {home && home.projects.length > 0 && <>
             <ul className="sh-card sh-stats">
               <li><Layers /><b>{home.projects.length}</b>{home.projects.length === 1 ? 'Project' : 'Projects'}</li>
               <li><SquareCheck /><b>{home.mine.length}</b>My tasks</li>
@@ -64,7 +66,7 @@ export default function StudentHome({ userId, userName }: { userId: string; user
               <div className="sh-column">
                 <section className="sh-card">
                   <h2>My projects <small>{home.projects.length}</small></h2>
-                  {!home.projects.length && <p className="sh-muted">No projects assigned to your team yet.</p>}
+                  
                   {home.projects.map(({ project, status, percent }) => <div key={project.id}>
                     <Link className="sh-row" to={projectUrl(project.id)}>
                       <span className="sh-code">{project.key}</span>
