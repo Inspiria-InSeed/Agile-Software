@@ -1,0 +1,39 @@
+.so { display: grid; gap: 20px; }
+.so h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; color: var(--ink); }
+.so p { margin: 0; }
+.so-card { min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.so-stats { display: grid; grid-template-columns: repeat(3, 1fr); }
+.so-stats > div, .so-person { display: flex; align-items: center; gap: 14px; }
+.so-stats > div + div { border-left: 1px solid var(--line); padding-left: 30px; }
+.so-stats strong { display: block; font-size: 24px; }
+.so-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 8px; font-weight: 700; }
+.so-blue { background: #e8f0fe; color: #1250c4; }
+.so-yellow { background: #fff3cc; color: #8a6200; }
+.so-green { background: #ddf6ea; color: #0b6b43; }
+.so-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.so-column { display: grid; gap: 18px; }
+.so-sprint { display: grid; gap: 16px; }
+.so-dates { display: flex; align-items: center; gap: 8px; }
+.so-muted { color: var(--muted, #586a8a); }
+.so-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.so progress { width: 100%; height: 9px; border: 0; border-radius: 9px; overflow: hidden; appearance: none; background: #e3eaf6; }
+.so progress::-webkit-progress-bar { background: #e3eaf6; }
+.so progress::-webkit-progress-value { background: #1c63d5; }
+.so progress::-moz-progress-bar { background: #1c63d5; }
+.so-badge { padding: 3px 9px; border-radius: 5px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.so .so-link { display: flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: none; color: var(--brand); font-weight: 700; cursor: pointer; }
+.so ul { margin: 14px 0; padding: 0; list-style: none; }
+.so li + li { border-top: 1px solid var(--line); }
+.so li a { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; color: inherit; text-decoration: none; }
+.so li a > span:first-child { display: grid; gap: 3px; min-width: 0; }
+.so-key { color: var(--brand); }
+.so-person { margin-top: 14px; }
+.so-person p { display: grid; }
+.so-person .so-icon { border-radius: 50%; }
+.so-foot { padding-top: 14px; border-top: 1px solid var(--line); }
+@media (max-width: 1050px) { .so-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .so-stats { grid-template-columns: 1fr; gap: 14px; }
+  .so-stats > div + div { border-left: 0; border-top: 1px solid var(--line); padding: 14px 0 0; }
+  .so-card { padding: 16px; }
+}

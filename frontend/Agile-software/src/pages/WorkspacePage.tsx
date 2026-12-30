@@ -19,6 +19,7 @@ import WorkUpdates from '../features/activity/WorkUpdates'
 import Documentation from '../features/documentation/Documentation'
 import Tasks from '../features/tasks/Tasks'
 import StudentTasks from '../features/student-tasks/StudentTasks'
+import StudentOverview from '../features/student-tasks/StudentOverview'
 import StudentWorkspace from '../features/student-tasks/StudentWorkspace'
 import TeamAllocation from '../features/student-tasks/TeamAllocation'
 import UserStories from '../features/user-stories/UserStories'
@@ -224,8 +225,10 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
   const content = <SectionErrorBoundary key={tab} section={tab}>
     {tab === 'Overview' && <>
       {library.error && <p role="alert" className="inline-error">{library.error}</p>}
-      <LiveOverview live={live} documents={library.documents} onOpenTasks={() => changeTab('Tasks')}/>
-    </>}
+          {student
+        ? <StudentOverview projectId={record.id} userId={user.id} onTab={changeTab}/>
+        : <LiveOverview live={live} documents={library.documents} onOpenTasks={() => changeTab('Tasks')}/>}  
+        </>}
     {tab === 'Tasks' && (student
       ? <StudentTasks projectId={record.id} user={user} query={query} archived={Boolean(record.archivedAt)}/>
       : <Tasks project={context.project} teamName={live.team?.name} canManage={leader && !record.archivedAt}/>)}

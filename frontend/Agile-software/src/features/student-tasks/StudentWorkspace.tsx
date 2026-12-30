@@ -71,7 +71,7 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
               <div className="sw-meta">
                 <span className="sw-pill">{project.status}</span>
                 {created && <span><Calendar />Created {created}</span>}
-                <span><Users />{teamName} · {leader ? 'Team leader' : 'Member'}</span>
+                <span><Users />{teamName} · {leader ? 'Team leader' : 'Student'}</span>
               </div>
             </div>
           </div>
