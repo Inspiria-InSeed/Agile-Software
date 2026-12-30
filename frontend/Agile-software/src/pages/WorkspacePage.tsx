@@ -22,6 +22,7 @@ import StudentTasks from '../features/student-tasks/StudentTasks'
 import StudentOverview from '../features/student-tasks/StudentOverview'
 import StudentWorkspace from '../features/student-tasks/StudentWorkspace'
 import TeamAllocation from '../features/student-tasks/TeamAllocation'
+import TeamMembers from '../features/student-tasks/TeamMembers'
 import UserStories from '../features/user-stories/UserStories'
 import WorkspaceTeams from '../features/workspace-teams/WorkspaceTeams'
 import type { Sprint, TaskItem, Team, UserStory, WorkspaceContext } from '../types'
@@ -34,26 +35,6 @@ function tabFromQuery(value: string | null): ProjectTab {
   if (value === 'teams') return 'Teams'
   if (value === 'documentation') return 'Documentation'
   return 'Overview'
-}
-
-function TeamRoster({ team }: { team: Team | null }) {
-  if (!team) return <p className="empty-state">No team assigned.</p>
-  return (
-    <section className="panel-card assigned-team-card">
-      <h2>{team.name}</h2>
-      <div className="table-scroll">
-        <table className="data-table" aria-label="Team members">
-          <thead><tr><th>Member</th><th>Role</th></tr></thead>
-          <tbody>{team.members.map((member) => (
-            <tr key={member.id}>
-              <td data-label="Member">{member.name}</td>
-              <td data-label="Role">{member.isLeader ? 'Team leader' : 'Member'}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-    </section>
-  )
 }
 
 function ProjectOverview({ context, entries, assignedTeam, tasks, stories, sprints, onOpenTasks }: {
@@ -237,7 +218,7 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
       ? <WorkspaceTeams project={record} onChange={reload}/>
       : leader
         ? <LeaderTeam live={live} onViewTasks={() => changeTab('Tasks')}/>
-        : <TeamRoster team={roster(live.team)}/>)}
+        : <TeamMembers team={roster(live.team)} me={user}/>)}
     {tab === 'Documentation' && <Documentation library={library}/>}
   </SectionErrorBoundary>
   if (student || leader) return (

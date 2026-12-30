@@ -91,3 +91,13 @@ body:has(.sw) { overflow-x: clip; }
   .sw-top, .sw-body { padding-left: 20px; padding-right: 20px; }
   .sw .ta-row { grid-template-columns: 2fr 1fr 1.5fr .7fr; padding: 0 12px; }
 }
+
+@media (max-width: 800px) {
+  .sw .sw-crumb { display: none; }
+  .sw-top > :not(.sw-crumb, .sw-avatar) { flex: 1; min-width: 0; max-width: 100%; }
+}
+@media (max-width: 600px) {
+  .sw .sw-tabs { gap: 0; }
+  .sw .sw-tabs button { gap: .3em; padding-left: .55em; padding-right: .55em; }
+  .sw .sw-tabs button svg { display: none; }
+}
