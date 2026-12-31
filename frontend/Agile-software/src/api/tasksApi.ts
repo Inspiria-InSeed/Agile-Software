@@ -123,13 +123,12 @@ export async function moveTaskTo(task: TaskItem, destination: string | null) {
   const from = task.sprintId
   if (from === destination) return
   const tasksIn = (id: string) => sprintPath(task.projectId, id) + '/tasks'
-  if (from) await authorizedRequest(tasksIn(from) + '/' + encodeURIComponent(task.id), { method: 'DELETE' })
-  if (destination) {
-    try {
-      await authorizedRequest(tasksIn(destination), post({ taskIds: [task.id] }))
-    } catch (err) {
-      if (from) throw new Error('Removed from the previous sprint. Check the refreshed board before retrying the move.', { cause: err })
-      throw err
-    }
+  if (from && destination) {
+    await authorizedRequest(tasksIn(from) + '/' + encodeURIComponent(task.id) + '/move',
+      post({ targetSprintId: destination }))
+  } else if (from) {
+    await authorizedRequest(tasksIn(from) + '/' + encodeURIComponent(task.id), { method: 'DELETE' })
+  } else if (destination) {
+    await authorizedRequest(tasksIn(destination), post({ taskIds: [task.id] }))
   }
 }

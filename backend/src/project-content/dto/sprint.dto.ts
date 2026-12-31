@@ -73,6 +73,12 @@ export class AddSprintTasksDto {
   taskIds!: string[];
 }
 
+export class MoveSprintTaskDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  targetSprintId!: string;
+}
+
 export class CompleteSprintDto {
   @ApiPropertyOptional({
     enum: ['BACKLOG', 'SPRINT'],

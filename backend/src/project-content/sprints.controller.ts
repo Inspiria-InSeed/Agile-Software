@@ -17,6 +17,7 @@ import type { VerifiedAccessIdentity } from '../auth/access-token-verification.s
 import { RequirePermission } from '../auth/require-permission.decorator';
 import {
   AddSprintTasksDto,
+  MoveSprintTaskDto,
   CreateSprintDto,
   CompleteSprintDto,
   UpdateSprintDto,
@@ -82,6 +83,20 @@ export class SprintsController {
     @Body() dto: AddSprintTasksDto,
   ) {
     return this.sprints.addTasks(req.user.userId, projectId, sprintId, dto);
+  }
+
+  @Post(':sprintId/tasks/:taskId/move')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('sprint:manage', { param: 'sprintId' })
+  @ApiOperation({ summary: 'Move a task between two open sprints atomically (Team Leader)' })
+  moveTask(
+    @Req() req: AuthenticatedRequest,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Param('sprintId', new ParseUUIDPipe()) sprintId: string,
+    @Param('taskId', new ParseUUIDPipe()) taskId: string,
+    @Body() dto: MoveSprintTaskDto,
+  ) {
+    return this.sprints.moveTask(req.user.userId, projectId, sprintId, taskId, dto.targetSprintId);
   }
 
   @Delete(':sprintId/tasks/:taskId')

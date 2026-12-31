@@ -28,16 +28,27 @@ describe('Sprint completion', () => {
         update: fn(),
       },
       issue: { findFirst: fn(), findMany: fn() },
-      sprintIssue: { updateMany: fn().mockResolvedValue({ count: 1 }), createMany: fn() },
+      sprintIssue: { create: fn(), updateMany: fn().mockResolvedValue({ count: 1 }), createMany: fn() },
       sprintCompletionSnapshot: { create: fn() },
-      auditLog: { create: fn() },
+      auditLog: {
+        create: fn(),
+        findFirst: fn().mockResolvedValue({ metadata: {
+          commitment: tasks.map(({ id, points }) => ({ issueId: id, points })),
+        } }),
+      },
     };
     const db = {
       $transaction: (run: (client: typeof tx) => Promise<unknown>) => run(tx),
       sprint: { findFirst: fn().mockResolvedValue({ id: sprintId, status: 'COMPLETED' }) },
       sprintIssue: { findMany: fn().mockResolvedValue([]) },
+      auditLog: { findFirst: fn().mockResolvedValue({ metadata: {
+        taskDetails: { b: { priority: 'LOW', title: 'At close', assigneeId: null } },
+      } }) },
       sprintCompletionSnapshot: { findUnique: fn().mockResolvedValue({
-        issueSnapshots: tasks.map(({ status }) => ({ finalStatus: status })),
+        issueSnapshots: tasks.map(({ id, status, points }) => ({
+          finalStatus: status, points, committed: true,
+          issue: { id, title: 'Current', assigneeId: leader, priority: 'HIGH', sprintIssues: [] },
+        })),
       }) },
     };
     const service = new SprintsService(db as unknown as PrismaService);
@@ -84,6 +95,52 @@ describe('Sprint completion', () => {
     }));
     expect(tx.auditLog.create).toHaveBeenCalledTimes(2);
     expect(result.progress).toMatchObject({ total: 2, done: 1, percentComplete: 50 });
+  });
+
+  it('uses the frozen task list after carry-forward and subsequent edits', async () => {
+    const { service } = setup();
+    const result = await service.getSprint(projectId, sprintId);
+    expect(result.tasks).toHaveLength(2);
+    expect(result.tasks[1]).toMatchObject({
+      id: 'b', title: 'At close', assigneeId: null, priority: 'LOW', storyPoints: 3, status: 'IN_REVIEW',
+    });
+  });
+
+  it('keeps points from removed work and excludes mid-sprint additions from commitment', async () => {
+    const { tx, finish } = setup();
+    tx.auditLog.findFirst.mockResolvedValue({ metadata: { commitment: [
+      { issueId: 'a', points: 2 }, { issueId: 'removed', points: 8 },
+    ] } });
+    await finish({ destination: 'BACKLOG' });
+    expect(tx.sprintCompletionSnapshot.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        committedPoints: 10, completedPoints: 2, remainingPoints: 3,
+        issueSnapshots: { createMany: { data: expect.arrayContaining([
+          expect.objectContaining({ issueId: 'b', committed: false }),
+        ]) } },
+      }),
+    }));
+  });
+
+  it('rejects a closed or unrelated destination before changing the source', async () => {
+    const { tx, service } = setup();
+    tx.issue.findFirst.mockResolvedValue(tasks[1]);
+    tx.sprint.findFirst.mockResolvedValue(null);
+    await expect(service.moveTask(leader, projectId, sprintId, 'b', next)).rejects.toThrow(ConflictException);
+    expect(tx.sprintIssue.updateMany).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('moves work and writes both audit events in one transaction', async () => {
+    const { tx, service } = setup();
+    tx.issue.findFirst.mockResolvedValue(tasks[1]);
+    tx.sprint.findFirst.mockResolvedValue({ id: next, status: 'ACTIVE' });
+    await service.moveTask(leader, projectId, sprintId, 'b', next);
+    expect(tx.sprintIssue.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.sprintIssue.create).toHaveBeenCalledWith({
+      data: { sprintId: next, issueId: 'b', committed: false },
+    });
+    expect(tx.auditLog.create).toHaveBeenCalledTimes(2);
   });
 
   it('closes membership without deleting or reassigning work for backlog', async () => {

@@ -133,6 +133,11 @@ export class SprintsService {
     });
     if (!sprint) throw new NotFoundException('Sprint not found');
 
+    if (sprint.status === 'COMPLETED') {
+      const history = await this.completedDetails(projectId, sprintId);
+      if (history) return { ...sprint, ...history };
+    }
+
     const memberships = await this.prisma.sprintIssue.findMany({
       where: {
         sprintId,
@@ -161,6 +166,49 @@ export class SprintsService {
       progress: await this.progress(sprintId, sprint.status),
       tasks: memberships.map((m) => ({ ...m.issue, addedAt: m.addedAt })),
     };
+  }
+
+  private async completedDetails(projectId: string, sprintId: string) {
+    const snapshot = await this.prisma.sprintCompletionSnapshot.findUnique({
+      where: { sprintId },
+      select: {
+        committedPoints: true, completedPoints: true, remainingPoints: true,
+        issueSnapshots: {
+          where: { issue: { projectId } },
+          orderBy: { issue: { issueNumber: 'asc' } },
+          select: {
+            finalStatus: true, points: true, committed: true,
+            issue: { select: {
+              id: true, issueNumber: true, title: true, priority: true, assigneeId: true,
+              sprintIssues: { where: { sprintId }, orderBy: { addedAt: 'desc' }, take: 1, select: { addedAt: true } },
+            } },
+          },
+        },
+      },
+    });
+    if (!snapshot) return null;
+    const { issueSnapshots, ...points } = snapshot;
+    // Older snapshots only stored final status and points. Use the linked issue
+    // for fields that were not recorded at the time of completion.
+    const event = await this.prisma.auditLog.findFirst({
+      where: { targetType: 'SPRINT', targetId: sprintId, action: 'SPRINT_COMPLETED' },
+      select: { metadata: true },
+    });
+    const recorded = (event?.metadata as Prisma.JsonObject | undefined)?.taskDetails as
+      Record<string, { priority: string; assigneeId: string | null; title: string }> | undefined;
+    const counts = new Map<string, number>();
+    const tasks = issueSnapshots.map(({ issue, finalStatus, points: storyPoints, committed }) => {
+      counts.set(finalStatus, (counts.get(finalStatus) ?? 0) + 1);
+      const { sprintIssues, ...fields } = issue;
+      const saved = recorded?.[issue.id];
+      return {
+        ...fields, title: saved?.title ?? fields.title, priority: saved?.priority ?? fields.priority,
+        assigneeId: saved ? saved.assigneeId : fields.assigneeId,
+        status: finalStatus, storyPoints, committed, addedAt: sprintIssues[0]?.addedAt ?? null,
+      };
+    });
+    const progress = taskProgress(Array.from(counts, ([status, total]) => ({ status, _count: { _all: total } })));
+    return { ...points, progress, tasks };
   }
 
   async createSprint(actorId: string, projectId: string, dto: CreateSprintDto) {
@@ -295,7 +343,7 @@ export class SprintsService {
         if (toAdd.length === 0) return;
 
         await tx.sprintIssue.createMany({
-          data: toAdd.map((issueId) => ({ sprintId, issueId })),
+          data: toAdd.map((issueId) => ({ sprintId, issueId, committed: sprint.status === 'PLANNED' })),
         });
 
         await tx.auditLog.create({
@@ -319,12 +367,21 @@ export class SprintsService {
     return this.getSprint(projectId, sprintId);
   }
 
-  async removeTask(
+  async removeTask(actorId: string, projectId: string, sprintId: string, taskId: string) {
+    return this.moveTask(actorId, projectId, sprintId, taskId, null);
+  }
+
+  async moveTask(
     actorId: string,
     projectId: string,
     sprintId: string,
     taskId: string,
+    destination: string | null,
   ) {
+    const targetSprintId = destination?.toLowerCase() ?? null;
+    if (targetSprintId === sprintId.toLowerCase()) {
+      throw new BadRequestException('Choose a different sprint');
+    }
     await this.prisma.$transaction(async (tx) => {
       await this.lockProject(tx, projectId, actorId);
       const sprint = await tx.sprint.findFirst({
@@ -343,12 +400,31 @@ export class SprintsService {
       if (!task) throw new NotFoundException('Task not found');
       if (task.status === 'DONE') throw new ConflictException('Completed tasks cannot be moved.');
 
+      const target = targetSprintId ? await tx.sprint.findFirst({
+        where: { id: targetSprintId, projectId, status: { in: ['PLANNED', 'ACTIVE'] } },
+        select: { id: true, status: true },
+      }) : null;
+      if (targetSprintId && !target) {
+        throw new ConflictException('Choose an open sprint in this project.');
+      }
+
       // Close the membership instead of deleting it, to keep history.
       const { count } = await tx.sprintIssue.updateMany({
         where: { sprintId, issueId: taskId, removedAt: null },
         data: { removedAt: new Date() },
       });
       if (count === 0) throw new NotFoundException('Task is not in this sprint');
+      if (target) {
+        await tx.sprintIssue.create({
+          data: { sprintId: target.id, issueId: taskId, committed: target.status === 'PLANNED' },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId, action: 'SPRINT_TASKS_ADDED', targetType: 'SPRINT', targetId: target.id,
+            metadata: { projectId, fromSprintId: sprintId, taskIds: [taskId] },
+          },
+        });
+      }
 
       await tx.auditLog.create({
         data: {
@@ -387,6 +463,13 @@ export class SprintsService {
           await this.finishActive(tx, actorId, projectId, active.id, {});
         }
 
+        // Capture the original scope before later additions, removals or returns.
+        const initial = await tx.sprintIssue.findMany({
+          where: { sprintId, removedAt: null, issue: { projectId, type: 'TASK', archivedAt: null } },
+          select: { issueId: true, issue: { select: { storyPoints: true } } },
+        });
+        const commitment = initial.map(({ issueId, issue }) => ({ issueId, points: issue.storyPoints ?? 0 }));
+
         await tx.sprint.update({
           where: { id: sprintId },
           data: { status: 'ACTIVE', startedAt: new Date() },
@@ -399,7 +482,7 @@ export class SprintsService {
             action: 'SPRINT_STARTED',
             targetType: 'SPRINT',
             targetId: sprintId,
-            metadata: { projectId },
+            metadata: { projectId, commitment },
           },
         });
       }, TX_OPTIONS);
@@ -435,6 +518,25 @@ export class SprintsService {
     return this.getSprint(projectId, sprintId);
   }
 
+  private async initialCommitment(tx: Prisma.TransactionClient, projectId: string, sprintId: string) {
+    const start = await tx.auditLog.findFirst({
+      where: { targetType: 'SPRINT', targetId: sprintId, action: 'SPRINT_STARTED' },
+      select: { metadata: true },
+    });
+    const rows = (start?.metadata as Prisma.JsonObject | undefined)?.commitment;
+    if (Array.isArray(rows)) return rows as { issueId: string; points: number }[];
+
+    // Sprints already active at deployment have no baseline event payload.
+    // Reconstruct their original membership using the preserved time intervals.
+    return tx.$queryRaw<{ issueId: string; points: number }[]>`
+      SELECT DISTINCT si.issue_id AS "issueId", COALESCE(i.story_points, 0) AS points
+      FROM sprint_issues si JOIN sprints s ON s.id = si.sprint_id
+      JOIN issues i ON i.id = si.issue_id AND i.project_id = s.project_id
+      WHERE s.id = ${sprintId}::uuid AND s.project_id = ${projectId}::uuid
+        AND si.added_at <= s.started_at AND (si.removed_at IS NULL OR si.removed_at > s.started_at)
+    `;
+  }
+
   private async finishActive(
     tx: Prisma.TransactionClient,
     actorId: string,
@@ -455,9 +557,10 @@ export class SprintsService {
 
     // Capture the original workload before any memberships are closed.
     const tasks = await tx.$queryRaw<{
-      id: string; status: string; points: number; committed: boolean;
+      id: string; status: string; points: number; title: string; priority: string; assigneeId: string | null;
     }[]>`
-      SELECT i.id, i.status, COALESCE(i.story_points, 0) AS points, si.committed
+      SELECT i.id, i.status, COALESCE(i.story_points, 0) AS points,
+             i.title, i.priority, i.assignee_id AS "assigneeId"
       FROM sprint_issues si JOIN issues i ON i.id = si.issue_id
       WHERE si.sprint_id = ${sprintId}::uuid AND si.removed_at IS NULL
         AND i.project_id = ${projectId}::uuid AND i.type = 'TASK' AND i.archived_at IS NULL
@@ -471,9 +574,14 @@ export class SprintsService {
     }
 
     const completedAt = new Date();
-    const issues = tasks.map(({ id, status, points, committed }) => ({
-      issueId: id, finalStatus: status, points, committed, completed: status === 'DONE',
+    const original = await this.initialCommitment(tx, projectId, sprintId);
+    const committedIds = new Set(original.map((row) => row.issueId));
+    const issues = tasks.map(({ id, status, points }) => ({
+      issueId: id, finalStatus: status, points, committed: committedIds.has(id), completed: status === 'DONE',
     }));
+    const taskDetails = Object.fromEntries(tasks.map(({ id, title, priority, assigneeId }) =>
+      [id, { title, priority, assigneeId }],
+    ));
     const sum = (rows: { points: number }[]) => rows.reduce((n, row) => n + row.points, 0);
     await tx.sprint.update({
       where: { id: sprintId },
@@ -483,7 +591,7 @@ export class SprintsService {
     await tx.sprintCompletionSnapshot.create({
       data: {
         sprintId,
-        committedPoints: sum(issues.filter((i) => i.committed)),
+        committedPoints: sum(original),
         completedPoints: sum(issues.filter((i) => i.completed)),
         remainingPoints: sum(unfinished),
         issueSnapshots: issues.length ? { createMany: { data: issues } } : undefined,
@@ -513,7 +621,7 @@ export class SprintsService {
     await tx.auditLog.create({
       data: {
         actorId, action: 'SPRINT_COMPLETED', targetType: 'SPRINT', targetId: sprintId,
-        metadata: { projectId, taskIds, destination: destination ?? null, targetSprintId: targetSprintId ?? null },
+        metadata: { projectId, taskIds, taskDetails, destination: destination ?? null, targetSprintId: targetSprintId ?? null },
       },
     });
   }
