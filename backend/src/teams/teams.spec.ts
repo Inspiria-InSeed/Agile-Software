@@ -54,6 +54,7 @@ describe('Team management API', () => {
   };
 
   const tx = {
+    issue: { count: jest.fn<(...args: unknown[]) => Promise<number>>().mockResolvedValue(0) },
     $queryRaw: jest.fn<(...args: unknown[]) => Promise<unknown[]>>(),
     team: {
       create: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
@@ -410,6 +411,19 @@ describe('Team management API', () => {
     await add([studentA]).expect(400);
     await add([]).expect(400);
     expect(tx.teamMembership.createMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps the membership and leader appointment until open work is reassigned', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([{ ...team, leaderId: studentA }]);
+    tx.issue.count.mockResolvedValueOnce(1);
+    await remove(studentA).expect(409);
+    expect(tx.issue.count).toHaveBeenCalledWith({ where: {
+      assigneeId: studentA, type: 'TASK', status: { not: 'DONE' }, archivedAt: null,
+      project: { owningTeamId: teamId, archivedAt: null },
+    } });
+    expect(tx.teamMembership.deleteMany).not.toHaveBeenCalled();
+    expect(tx.team.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
   it('removes a member without deleting the account or changing another leader', async () => {

@@ -1,3 +1,4 @@
+// Verifies the one-time email code and manages its countdown/resend lifecycle.
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import {
@@ -175,13 +176,11 @@ export default function VerifyEmail() {
   }
 
   return (
-    <main className="fx fx-verify">
+    <div className="fx fx-verify">
       <div className="fx-auth-card">
 
         <img
           className="fx-auth-art"
-          width={295}
-          height={206}
           src={art}
           alt=""
         />
@@ -227,7 +226,7 @@ export default function VerifyEmail() {
           </div>
 
           {error && (
-            <div role="alert" className="fx-auth-error">{error}</div>
+            <div className="fx-auth-error">{error}</div>
           )}
 
           {message && (
@@ -276,6 +275,6 @@ export default function VerifyEmail() {
         </Link>
 
       </div>
-    </main>
+    </div>
   )
 }

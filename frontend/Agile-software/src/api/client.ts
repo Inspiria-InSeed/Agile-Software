@@ -85,6 +85,7 @@ export function refreshSession(): Promise<LoginResponse> {
     refreshInFlight = apiRequest<LoginResponse>('/auth/refresh', { method: 'POST', body: '{}' })
       .then((result) => {
         if (currentGeneration !== generation) throw new ApiError(401, 'Session changed')
+        if (session && session.user.id !== result.user.id) throw new ApiError(401, 'Account changed. Sign in again.')
         setSession(result)
         return result
       })
@@ -108,18 +109,23 @@ export async function logout() {
   }
 }
 
-async function authenticatedResponse(endpoint: string, options: RequestInit = {}) {
-  const initial = session ?? await refreshSession()
+export async function authenticatedResponse(endpoint: string, options: RequestInit = {}) {
+  const initial = session
+  if (!initial) throw new ApiError(401, 'Sign in to continue.')
   const requestGeneration = generation
   try {
-    return await request(endpoint, options, initial.accessToken)
+    const response = await request(endpoint, options, initial.accessToken)
+    if (generation !== requestGeneration || session?.user.id !== initial.user.id) throw new ApiError(401, 'Session changed')
+    return response
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401 || requestGeneration !== generation) throw error
+    if (!(error instanceof ApiError) || error.status !== 401 || options.signal?.aborted || requestGeneration !== generation || session?.user.id !== initial.user.id) throw error
     // A concurrent request may have already refreshed the same access token.
     const next = session && session.accessToken !== initial.accessToken ? session : await refreshSession()
-    if (requestGeneration !== generation) throw new ApiError(401, 'Session changed')
+    if (requestGeneration !== generation || next.user.id !== initial.user.id) throw new ApiError(401, 'Session changed')
     try {
-      return await request(endpoint, options, next.accessToken)
+      const response = await request(endpoint, options, next.accessToken)
+      if (generation !== requestGeneration || session?.user.id !== initial.user.id) throw new ApiError(401, 'Session changed')
+      return response
     } catch (retryError) {
       if (retryError instanceof ApiError && retryError.status === 401 && generation === requestGeneration) setSession(null)
       throw retryError

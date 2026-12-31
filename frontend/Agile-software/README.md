@@ -1,75 +1,24 @@
-# React + TypeScript + Vite
+# Agile Software
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Responsive project workspace for team leads to review project progress, user stories, tasks, sprints, teams, and documentation.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+The development server proxies `/api` requests to `http://127.0.0.1:3001`. Build the production bundle with `npm run build`; run ESLint with `npm run lint`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Workspace pages
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+- `/workspace` — team-leader dashboard
+- `/workspace/project` — project overview and the User stories, Tasks, Teams, and Documentation tabs
+- `/teams` and `/settings` — team directory and account settings
 
-```
+Task and story views read through the API modules in `src/api/`. The current task/story demo state persists in browser storage; replace these API implementations with the deployed service when connecting a backend. Page sections derive their counts and progress from API results.
+
+## Responsive behavior
+
+The app switches to a slide-out navigation below 900px, presents team, task, story, and account rows as labeled cards on narrow phones, and keeps wider tables in touch- and keyboard-scrollable regions. Sign-in, registration, and verification forms switch to a fluid layout below 600px. Auth styles live in `src/pages/auth/design.css`; workspace layout and data-table rules live in `src/index.css`.

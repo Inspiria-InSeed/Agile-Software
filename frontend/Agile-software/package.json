@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test test/sprint1-api.test.mjs"
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.92.0",

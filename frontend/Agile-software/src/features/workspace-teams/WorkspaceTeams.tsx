@@ -99,7 +99,7 @@ export function TeamDetails({ teamId, onChange, readOnly = false }: { teamId: st
   const team = resource.data
   return <><RequestState {...resource} retry={resource.reload}/>
     {team && <section className="panel-card">
-      <div className="panel-heading"><div><h2>{team.name}</h2><p className="muted">{team.memberCount} members · {label(team.availability)} · Leader: {team.leader?.name ?? 'Not appointed'}</p>{team.activeProject && <Link className="document-link" to={`/teacher/project/${team.activeProject.id}`}>{team.activeProject.title}</Link>}</div>{!readOnly && <button className="button button-primary" type="button" onClick={() => setAdding(true)}><Plus size={17}/> Add members</button>}</div>
+      <div className="panel-heading"><div><h2>{team.name}</h2><p className="muted">{team.memberCount} members · {label(team.availability)} · Leader: {team.leader?.name ?? 'Not appointed'}</p>{team.activeProject && <Link className="document-link" to={`/workspace/project?project=${team.activeProject.id}`}>{team.activeProject.title}</Link>}</div>{!readOnly && <button className="button button-primary" type="button" onClick={() => setAdding(true)}><Plus size={17}/> Add members</button>}</div>
       <div className="table-scroll">
         <table className="data-table members-table" role="table">
           <thead role="rowgroup">

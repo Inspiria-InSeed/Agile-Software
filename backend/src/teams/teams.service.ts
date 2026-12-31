@@ -135,6 +135,19 @@ export class TeamsService {
       const team = await this.lockTeam(tx, teamId);
       const userId = studentId.toLowerCase();
 
+      // Task assignment and claiming take a shared lock on the same team.
+      const open = await tx.issue.count({
+        where: {
+          assigneeId: userId, type: 'TASK', status: { not: 'DONE' }, archivedAt: null,
+          project: { owningTeamId: team.id, archivedAt: null },
+        },
+      });
+      if (open > 0) {
+        throw new ConflictException(
+          `This member has ${open} unfinished task${open === 1 ? '' : 's'}. Ask the team leader to reassign the work before removing them.`,
+        );
+      }
+
       const deleted = await tx.teamMembership.deleteMany({
         where: { teamId: team.id, userId },
       });

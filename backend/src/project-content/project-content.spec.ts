@@ -469,10 +469,65 @@ describe('Sprint 1 stories, tasks and overview', () => {
     );
   });
 
-  it('protects the full overview from ordinary members', async () => {
+  it('returns only the student progress summary, without supervisor history', async () => {
     role = 'STUDENT';
-    await get('overview').expect(403);
+    findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: projectId, archivedAt: null });
+    groupBy.mockResolvedValueOnce([
+      { status: 'DONE', _count: { _all: 1 } },
+      { status: 'TODO', _count: { _all: 3 } },
+    ]).mockResolvedValueOnce([{ status: 'DONE', _count: { _all: 1 } }]);
+    sprintFindFirst.mockResolvedValue({ id: otherId, name: 'Sprint 2', status: 'ACTIVE' });
+    const res = await get('overview').expect(200);
+    expect(res.body).toMatchObject({
+      project: { id: projectId, archivedAt: null },
+      percentComplete: 25,
+      currentSprint: { progress: { done: 1, total: 1 } },
+      recentWorkUpdates: [],
+    });
+    expect(res.body).not.toHaveProperty('storyCount');
+    expect(res.body).not.toHaveProperty('taskProgress');
+    expect(findFirst).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      where: { AND: [{ id: projectId }, { owningTeam: { leaderId: userId, memberships: { some: { userId } } } }] },
+    }));
+    expect(findFirst).toHaveBeenLastCalledWith({
+      where: { id: projectId, owningTeam: { memberships: { some: { userId } } } },
+      select: { id: true, archivedAt: true },
+    });
+    await get('overview/updates').expect(403);
+    expect(queryRaw).not.toHaveBeenCalled();
+    expect(count).not.toHaveBeenCalled();
+  });
+
+  it('hides another team’s project and rechecks membership after the guard', async () => {
+    role = 'STUDENT';
+    member = false;
+    await get('overview').expect(404);
+    expect(findFirst).not.toHaveBeenCalled();
+    member = true;
+    findFirst.mockResolvedValue(null);
+    await get('overview').expect(404);
     expect(groupBy).not.toHaveBeenCalled();
+    expect(queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('allows the appointed leader to page beyond the latest ten updates', async () => {
+    role = 'STUDENT';
+    leader = true;
+    const events = [{ id: otherId, action: 'TEAM_MEMBERS_ADDED' }];
+    queryRaw.mockReset().mockResolvedValueOnce(events).mockResolvedValueOnce([{ total: 11 }]);
+    const res = await get('overview/updates?page=2&limit=10').expect(200);
+    expect(res.body).toEqual({ items: events, total: 11, page: 2, limit: 10 });
+    expect(queryRaw.mock.calls[0][1]).toMatchObject({ values: [projectId] });
+    expect(queryRaw.mock.calls[0].slice(2)).toEqual([10, 10]);
+  });
+
+  it('limits the overview to six events and validates history pagination', async () => {
+    queryRaw.mockReset().mockResolvedValue([]);
+    await get('overview').expect(200);
+    expect(queryRaw.mock.calls[0].slice(2)).toEqual([6, 0]);
+    await get('overview/updates?limit=101').expect(400);
+    await get('overview/updates?page=0').expect(400);
+    expect(queryRaw).toHaveBeenCalledTimes(1);
   });
 
   const upload = () =>

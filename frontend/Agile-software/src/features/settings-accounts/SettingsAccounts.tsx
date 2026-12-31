@@ -7,7 +7,6 @@ import SearchInput from '../../components/common/SearchInput'
 import RequestState from '../../components/common/RequestState'
 import { errorMessage, useResource } from '../../components/common/useResource'
 import ActionMenu from '../../components/common/ActionMenu'
-import GoogleLink from '../../components/common/GoogleLink'
 
 function CreateAccountModal({ onClose, onSave }: { onClose: () => void; onSave: () => void }) {
   const [name, setName] = useState('')
@@ -36,6 +35,15 @@ function CreateAccountModal({ onClose, onSave }: { onClose: () => void; onSave: 
 }
 
 export default function SettingsAccounts() {
+  const user = getSession()?.user
+  if (!user) return null
+  if (user.globalRole === 'TEACHER') return <AccountDirectory />
+  return <section className="panel-card profile-card"><h2>Profile</h2>
+    <p>{user.name} · {label(user.globalRole)}</p><p>{user.email}</p>
+  </section>
+}
+
+function AccountDirectory() {
   const accounts = useResource(api.accounts)
   const me = getSession()?.user
   const [query, setQuery] = useState('')
@@ -63,7 +71,7 @@ export default function SettingsAccounts() {
   return <div className="feature-page">
     <div className="page-heading"><h1>Settings</h1></div>
     <div className="settings-tabs"><button aria-pressed={tab === 'profile'} className={`settings-tab${tab === 'profile' ? ' active' : ''}`} onClick={() => setTab('profile')}>Profile</button><button aria-pressed={tab === 'accounts'} className={`settings-tab${tab === 'accounts' ? ' active' : ''}`} onClick={() => setTab('accounts')}>Account management</button></div>
-    {tab === 'profile' ? <section className="panel-card"><h2>{me?.name}</h2><p>{me?.email}</p><p>{me?.globalRole ? label(me.globalRole) : ''} · {me?.status ? label(me.status) : ''}</p><GoogleLink/></section> : <section className="panel-card">
+    {tab === 'profile' ? <section className="panel-card"><h2>{me?.name}</h2><p>{me?.email}</p><p>{me?.globalRole ? label(me.globalRole) : ''} · {me?.status ? label(me.status) : ''}</p></section> : <section className="panel-card">
       <div className="panel-heading"><h2>Account management</h2><button className="button button-primary" onClick={() => setCreating(true)}><Plus size={17}/> Create account</button></div>
       <div className="table-toolbar"><SearchInput id="account-search" value={query} onChange={(value) => { setQuery(value); setPage(1) }} placeholder="Search by name or email…"/>
         <select className="text-input" aria-label="Filter by role" value={role} onChange={(e) => { setRole(e.target.value); setPage(1) }}><option value="">All roles</option><option value="STUDENT">Student</option><option value="TEACHER">Teacher</option></select>

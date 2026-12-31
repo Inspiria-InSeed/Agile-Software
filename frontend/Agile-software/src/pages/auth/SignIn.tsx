@@ -1,153 +1,113 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
 
 import art from '../../assets/auth/signin-art.png'
-import { login, loginWithGoogle } from '../../api/client'
-import GoogleSignIn from '../../components/common/GoogleSignIn'
+import { login } from '../../api/auth'
 import './design.css'
 
 export default function SignIn() {
   const navigate = useNavigate()
-  const location = useLocation()
-
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
-  const [error, setError] = useState<string>(location.state?.logoutError ?? '')
+  const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-
-    if (isSubmitting) return
-
-    const normalizedEmail = email.trim().toLowerCase()
-
-    if (!normalizedEmail.includes('@')) {
-      setError('Enter a valid email address.')
-      return
-    }
-
-    if (!password) {
-      setError('Enter your password.')
-      return
-    }
-
+  async function submitCredentials(
+    action: () => Promise<unknown>,
+  ) {
     setError('')
     setIsSubmitting(true)
 
     try {
-      await login(normalizedEmail, password)
-
-      navigate('/workspace', {
-        replace: true,
-      })
-    } catch (error) {
-      setError(
-        error instanceof Error
-          ? error.message
-          : 'Login failed.',
-      )
+      await action()
+      navigate('/workspace', { replace: true })
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Login failed.')
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  async function handleGoogle(credential: string) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (isSubmitting) return
-    setError(''); setIsSubmitting(true)
-    try { await loginWithGoogle(credential); navigate('/workspace', { replace: true }) }
-    catch (error) { setError(error instanceof Error ? error.message : 'Google sign-in failed.') }
-    finally { setIsSubmitting(false) }
+
+    const normalizedEmail = email.trim().toLowerCase()
+    if (!normalizedEmail.includes('@')) {
+      setError('Enter a valid email address.')
+      return
+    }
+    if (!password) {
+      setError('Enter your password.')
+      return
+    }
+
+    await submitCredentials(() => login(normalizedEmail, password))
   }
 
   return (
-    <main className="fx fx-signin">
+    <div className="fx fx-signin">
       <div className="fx-auth-card">
-
-        <img className="fx-auth-art" width={324} height={184} src={art} alt="" />
-
+        <img className="fx-auth-art" src={art} alt="" />
         <h1>Welcome Back</h1>
+        <p className="fx-auth-subtitle">Sign in to access your workspace.</p>
 
-        <p className="fx-auth-subtitle">
-          Sign in to access your workspace.
-        </p>
-
-        <form
-          className="fx-auth-form"
-          onSubmit={handleSubmit}
-          noValidate
-        >
-
+        <form className="fx-auth-form" onSubmit={(event) => void handleSubmit(event)} noValidate>
           <div className="fx-auth-field">
-            <label htmlFor="email">Email</label>
-
+            <label htmlFor="signin-email">Email</label>
             <div className="fx-auth-input">
               <Mail size={18} aria-hidden="true" />
-
               <input
-                id="email"
-                autoComplete="username"
+                id="signin-email"
+                name="email"
                 type="email"
+                autoComplete="username"
                 placeholder="Enter your email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(event) => setEmail(event.target.value)}
               />
             </div>
           </div>
 
           <div className="fx-auth-field">
-            <label htmlFor="password">Password</label>
-
+            <label htmlFor="signin-password">Password</label>
             <div className="fx-auth-input">
               <Lock size={18} aria-hidden="true" />
-
               <input
-                id="password"
-                autoComplete="current-password"
+                id="signin-password"
+                name="password"
                 type={show ? 'text' : 'password'}
+                autoComplete="current-password"
                 placeholder="Enter your password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(event) => setPassword(event.target.value)}
               />
-
               <button
                 type="button"
-                onClick={() => setShow(!show)}
-                aria-label={
-                  show ? 'Hide password' : 'Show password'
-                }
+                onClick={() => setShow((visible) => !visible)}
+                aria-label={show ? 'Hide password' : 'Show password'}
               >
                 {show ? <Eye size={18} /> : <EyeOff size={18} />}
               </button>
             </div>
           </div>
 
-          {error && (
-            <div role="alert" className="fx-auth-error">{error}</div>
-          )}
+          {error && <div className="fx-auth-error" role="alert">{error}</div>}
 
-          <button
-            className="fx-auth-button"
-            type="submit"
-            disabled={isSubmitting}
-          >
+          <button className="fx-auth-button" type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Signing in...' : 'Sign In'}
             <ArrowRight size={18} />
           </button>
-
         </form>
 
-        <GoogleSignIn disabled={isSubmitting} onCredential={(credential) => void handleGoogle(credential)}/>
 
         <p className="fx-auth-switch">
-          Don't have an account?{' '}
-          <Link to="/register">Create account</Link>
+          Don&apos;t have an account? <Link to="/register">Create account</Link>
         </p>
-
       </div>
-    </main>
+    </div>
   )
 }

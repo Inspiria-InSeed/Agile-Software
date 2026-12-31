@@ -1,3 +1,4 @@
+// Collects account details and starts the email-verification flow.
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -11,7 +12,9 @@ import {
   User,
 } from 'lucide-react'
 
+import google from '../../assets/auth/google.png'
 import { apiRequest } from '../../api/client'
+import { INSTITUTIONAL_EMAIL_DOMAIN } from '../../config/appConfig'
 import './design.css'
 
 export default function Register() {
@@ -38,7 +41,7 @@ export default function Register() {
       return
     }
 
-    if (!normalizedEmail.endsWith('@inspiria.edu.in')) {
+    if (!normalizedEmail.endsWith(`@${INSTITUTIONAL_EMAIL_DOMAIN}`)) {
       setError('Use your Inspiria institutional email.')
       return
     }
@@ -90,7 +93,7 @@ export default function Register() {
   }
 
   return (
-    <main className="fx fx-register">
+    <div className="fx fx-register">
       <div className="fx-auth-card">
 
         <h1>Create your account</h1>
@@ -112,7 +115,6 @@ export default function Register() {
 
               <input
                 id="name"
-                autoComplete="name"
                 type="text"
                 placeholder="Enter your full name"
                 value={name}
@@ -129,9 +131,8 @@ export default function Register() {
 
               <input
                 id="email"
-                autoComplete="email"
                 type="email"
-                placeholder="yourname@inspiria.edu.in"
+                placeholder={`yourname@${INSTITUTIONAL_EMAIL_DOMAIN}`}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -140,7 +141,7 @@ export default function Register() {
             <div className="fx-auth-hint">
               <Info size={14} aria-hidden="true" />
               Use your Inspiria institutional email
-              (@inspiria.edu.in)
+              (@{INSTITUTIONAL_EMAIL_DOMAIN})
             </div>
           </div>
 
@@ -152,7 +153,6 @@ export default function Register() {
 
               <input
                 id="password"
-                autoComplete="new-password"
                 type={show ? 'text' : 'password'}
                 placeholder="Create a password"
                 value={password}
@@ -182,7 +182,6 @@ export default function Register() {
 
               <input
                 id="confirm"
-                autoComplete="new-password"
                 type={showConfirm ? 'text' : 'password'}
                 placeholder="Confirm your password"
                 value={confirm}
@@ -204,7 +203,7 @@ export default function Register() {
           </div>
 
           {error && (
-            <div role="alert" className="fx-auth-error">{error}</div>
+            <div className="fx-auth-error">{error}</div>
           )}
 
           <button
@@ -220,12 +219,24 @@ export default function Register() {
           </button>
         </form>
 
+        <div className="fx-auth-divider">OR</div>
+
+        <button
+          className="fx-auth-button fx-auth-button-outline"
+          type="button"
+          title="Google integration is not connected yet"
+          onClick={() => setError('Google sign-in is not connected yet. Register with your institutional email instead.')}
+        >
+          <img src={google} alt="" />
+          Continue with Google
+        </button>
+
         <p className="fx-auth-switch">
           Already have an account?{' '}
           <Link to="/sign-in">Sign In</Link>
         </p>
 
       </div>
-    </main>
+    </div>
   )
 }

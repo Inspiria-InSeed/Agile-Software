@@ -1,0 +1,58 @@
+.ta { color: #10234a; font-family: Inter, system-ui, sans-serif; text-align: left; }
+.ta *, .ta *::before { box-sizing: border-box; }
+.ta h2, .ta h3, .ta p { margin: 0; letter-spacing: normal; }
+.ta svg { width: 18px; height: 18px; flex: none; }
+
+.ta-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin: 24px 0 18px; }
+.ta-head h2 { display: flex; align-items: center; gap: 10px; font-size: 23px; line-height: 1.3; font-weight: 700; color: #10234a; }
+.ta-head p { margin-top: 4px; font-size: 14px; color: #586a8a; }
+.ta-count { font-size: 12px; padding: 2px 8px; border-radius: 5px; background: #eaf1fd; color: #475a7c; }
+.ta-search { display: flex; align-items: center; gap: 9px; width: 320px; max-width: 100%; height: 40px; padding: 0 13px; border: 1px solid #c9d3e6; border-radius: 8px; background: #fff; color: #586a8a; }
+.ta-search:focus-within { border-color: #1148bb; box-shadow: 0 0 0 2px #1148bb33; }
+.ta-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; color: #10234a; }
+
+.ta-stats { display: grid; grid-template-columns: repeat(3, 1fr); padding: 18px 30px; border: 1px solid #dce4f2; border-radius: 10px; background: #fff; }
+.ta-stat { display: flex; align-items: center; gap: 14px; }
+.ta-stat + .ta-stat { border-left: 1px solid #dce4f2; padding-left: 30px; }
+.ta-stat strong { display: block; font-size: 24px; line-height: 1.2; }
+.ta-stat div span { font-size: 13px; color: #586a8a; }
+.ta-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 9px; }
+.ta-icon svg { width: 22px; height: 22px; }
+.ta-icon.blue { background: #e5f0fe; color: #1148bb; }
+.ta-icon.green { background: #dcf5ec; color: #0f7a55; }
+.ta-icon.amber { background: #fff3cc; color: #95600a; }
+
+.ta-table { margin-top: 20px; border: 1px solid #dce4f2; border-radius: 10px; overflow: hidden; background: #fff; }
+.ta-row { display: grid; grid-template-columns: 518fr 149fr 350fr 89fr; align-items: center; min-height: 71.5px; padding: 0 19px; border-top: 1px solid #e3e9f4; font-size: 13px; color: #586a8a; }
+.ta-th { min-height: 44px; border-top: 0; background: #edf3fe; color: #334769; font-weight: 600; }
+.ta-member { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ta-member div { min-width: 0; overflow-wrap: anywhere; }
+.ta-member strong { display: block; font-size: 14px; color: #10234a; }
+.ta-avatar { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; font-size: 12px; font-weight: 700; }
+.ta-avatar.c0 { background: #dde9fd; color: #1148bb; }
+.ta-avatar.c1 { background: #efe6fd; color: #6b42b0; }
+.ta-avatar.c2 { background: #d8f4ec; color: #126b58; }
+.ta-avatar.c3 { background: #fff0cc; color: #8c5a0c; }
+.ta-avatar.c4 { background: #fde7ee; color: #a8345c; }
+.ta-leader { padding: 5px 9px; border-radius: 5px; background: #e5f0fe; color: #1148bb; font-size: 12px; font-weight: 700; }
+.ta-bar { display: flex; width: 220px; max-width: 90%; height: 7px; margin-bottom: 6px; border-radius: 2px; overflow: hidden; background: #e6ebf7; }
+.ta-bar .todo { background: #fccf55; }
+.ta-bar .in-progress { background: #1d5fdc; }
+.ta-bar .done { background: #27a572; }
+.ta-row small { display: block; font-size: 13px; }
+.ta-total { color: #10234a; font-size: 14px; }
+.ta-empty { padding: 20px; font-size: 14px; color: #586a8a; }
+
+.ta-banner { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 18px; padding: 22px; border: 1px solid #dce4f2; border-radius: 10px; background: #f8fbff; }
+.ta-banner h3 { font-size: 15px; margin-bottom: 4px; color: #10234a; }
+.ta-banner p { font-size: 13px; line-height: 1.5; color: #586a8a; }
+.ta-banner button { display: flex; align-items: center; gap: 6px; border: 0; background: none; color: #1148bb; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ta-banner button:focus-visible { outline: 2px solid #1148bb; outline-offset: 3px; }
+
+@media (max-width: 760px) {
+  .ta-stats { grid-template-columns: 1fr; gap: 14px; padding: 16px; }
+  .ta-stat + .ta-stat { border-left: 0; padding-left: 0; }
+  .ta-th { display: none; }
+  .ta-row { grid-template-columns: 1fr auto; gap: 10px; padding: 14px; }
+  .ta-banner { flex-direction: column; align-items: flex-start; }
+}

@@ -1,32 +1,68 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+// Maps public URLs to isolated page modules; each feature page owns its own error boundary.
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { getSession, refreshSession, subscribeSession } from './api/auth'
+
 import SignIn from './pages/auth/SignIn'
 import Register from './pages/auth/Register'
 import VerifyEmail from './pages/auth/VerifyEmail'
-import Workspace from './pages/Workspace'
-import TeacherWorkspace from './pages/teacher/TeacherWorkspace'
-import ProjectOverview from './pages/teacher/ProjectOverview'
-import RequireSession from './components/layout/RequireSession'
+import WorkspacePage from './pages/WorkspacePage'
+import WorkspaceHomePage from './pages/WorkspaceHomePage'
 import TeamsPage from './pages/TeamsPage'
 import SettingsPage from './pages/SettingsPage'
 
+// Restore the real session before rendering a bookmarked task or a private route.
+function WorkspaceSession() {
+  const [restoring, setRestoring] = useState(() => !getSession())
+  useEffect(() => {
+    if (!restoring) return
+    let active = true
+    void refreshSession().catch(() => null).finally(() => {
+      if (active) setRestoring(false)
+    })
+    return () => { active = false }
+  }, [restoring])
+  const session = useSyncExternalStore(subscribeSession, getSession)
+  if (!session) {
+    if (restoring) return <p className="empty-state" role="status">Restoring session…</p>
+    return <Navigate to="/sign-in" replace />
+  }
+  return <Outlet key={session.user.id + session.user.globalRole} />
+}
+
+function TeamDirectory() {
+  return getSession()?.user.globalRole === 'TEACHER'
+    ? <TeamsPage />
+    : <Navigate to="/workspace" replace />
+}
+
 export default function App() {
-  return <Routes>
-    <Route path="/" element={<Navigate to="/workspace" replace />} />
-    <Route path="/sign-in" element={<SignIn />} />
-    <Route path="/register" element={<Register />} />
-    <Route path="/verify-email" element={<VerifyEmail />} />
-    <Route element={<RequireSession />}>
-      <Route path="/workspace" element={<Workspace />} />
-    </Route>
-    <Route element={<RequireSession teacher />}>
-      <Route path="/teacher" element={<TeacherWorkspace />} />
-      <Route path="/teacher/project/:projectId" element={<ProjectOverview />} />
-      <Route path="/teacher/project" element={<Navigate to="/teacher" replace />} />
-      <Route path="/teacher/teams" element={<TeamsPage />} />
-      <Route path="/teacher/settings" element={<SettingsPage />} />
-      <Route path="/teams" element={<Navigate to="/teacher/teams" replace />} />
-      <Route path="/settings" element={<Navigate to="/teacher/settings" replace />} />
-    </Route>
-    <Route path="*" element={<Navigate to="/workspace" replace />} />
-  </Routes>
+  return (
+    <Routes>
+
+      <Route
+        path="/"
+        element={<Navigate to="/sign-in" replace />}
+      />
+
+      <Route path="/sign-in" element={<SignIn />} />
+
+      <Route path="/register" element={<Register />} />
+
+      <Route
+        path="/verify-email"
+        element={<VerifyEmail />}
+      />
+
+      <Route element={<WorkspaceSession />}>
+        <Route path="/workspace" element={<WorkspaceHomePage />} />
+        <Route path="/workspace/project" element={<WorkspacePage />} />
+        <Route path="/teams" element={<TeamDirectory />} />
+        <Route path="/settings" element={<SettingsPage />} />
+      </Route>
+      <Route path="/teacher" element={<Navigate to="/workspace" replace />} />
+
+
+    </Routes>
+  )
 }

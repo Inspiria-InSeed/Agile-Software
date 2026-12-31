@@ -1,6 +1,9 @@
 import { authorizedRequest, authorizedDownload } from './client.ts'
 
 export interface Page<T> { items: T[]; total: number; page: number; limit: number }
+export const priorities = ['LOW', 'MEDIUM', 'HIGH'] as const
+export type Priority = typeof priorities[number]
+export type Completion = { destination?: never } | { destination: 'BACKLOG' } | { destination: 'SPRINT'; targetSprintId: string }
 export interface Person { id: string; name: string }
 export interface Account extends Person {
   email: string
@@ -36,12 +39,39 @@ export interface Progress {
   total: number; todo: number; inProgress: number; inReview: number
   changesRequested: number; done: number; percentComplete: number
 }
+export interface SprintChanges {
+  name?: string; goal?: string; plannedStartDate?: string; plannedEndDate?: string
+  addTaskIds?: string[]; removeTaskIds?: string[]
+}
+export interface SprintInfo {
+  id: string; projectId: string; name: string; goal: string | null
+  status: 'PLANNED' | 'ACTIVE' | 'COMPLETED'
+  plannedStartDate: string | null; plannedEndDate: string | null
+  createdAt: string; startedAt: string | null; completedAt: string | null
+  progress: Progress
+}
+export interface SprintTask {
+  id: string; issueNumber: number; title: string; assigneeId: string | null
+  status: 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'CHANGES_REQUESTED' | 'DONE'
+  priority: Priority; storyPoints: number | null; addedAt: string | null; committed?: boolean
+}
+export interface SprintDetail extends SprintInfo {
+  tasks: SprintTask[]
+  committedPoints?: number; completedPoints?: number; remainingPoints?: number
+}
 export interface Overview {
   project: Project & { status: string }; storyCount: number; taskCount: number
   percentComplete: number; taskProgress: Progress
   currentSprint: { id: string; name: string; goal: string | null; status: string; plannedStartDate: string | null; plannedEndDate: string | null; progress: Progress } | null
-  recentWorkUpdates: { id: string; actorName: string | null; action: string; targetTitle: string | null; createdAt: string }[]
+  recentWorkUpdates: { id: string; targetType: string; targetId: string; actorName: string | null; action: string; targetTitle: string | null; createdAt: string }[]
 }
+// Assigned students receive a summary, without the supervisor audit feed.
+export interface StudentOverviewData {
+  project: Pick<Project, 'id' | 'archivedAt'> & { status?: string }
+  percentComplete: number
+  currentSprint: Overview['currentSprint']
+}
+
 export interface DocumentRecord {
   id: string; projectId: string; filename: string; sizeBytes: number; mediaType: string
   createdAt: string; uploader: Person | null
@@ -64,8 +94,12 @@ export async function listAll<T>(endpoint: string, filters: Record<string, strin
   const items: T[] = []
   for (let page = 1; ; page++) {
     const result = await authorizedRequest<Page<T>>(endpoint + query({ ...filters, page, limit: 100 }))
+    if (!Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0 || result.page !== page) {
+      throw new Error('Invalid list response. Please refresh.')
+    }
     items.push(...result.items)
-    if (!result.items.length || items.length >= result.total) return items
+    if (items.length >= result.total) return items
+    if (!result.items.length) throw new Error('The list changed while loading. Please refresh.')
   }
 }
 
@@ -75,6 +109,15 @@ export const api = {
   createProject: (input: { title: string; key: string; description: string }) =>
     authorizedRequest<Project>('/projects', body('POST', { ...input, type: 'SCRUM' })),
   overview: (id: string) => authorizedRequest<Overview>(path(id) + '/overview'),
+  workHistory: (id: string) => listAll<Overview['recentWorkUpdates'][number]>(path(id) + '/overview/updates'),
+  studentOverview: async (id: string): Promise<StudentOverviewData> => {
+    const data = await authorizedRequest<StudentOverviewData>(path(id) + '/overview')
+    if (data.project?.id !== id || !Number.isFinite(data.percentComplete) ||
+        data.percentComplete < 0 || data.percentComplete > 100) {
+      throw new Error('Invalid project progress. Please retry.')
+    }
+    return data
+  },
   teams: () => listAll<TeamSummary>('/teams'),
   team: (id: string) => authorizedRequest<Team>(teamPath(id)),
   createTeam: (name: string, studentIds: string[]) => authorizedRequest<TeamSummary>('/teams', body('POST', { name, studentIds })),
@@ -100,6 +143,19 @@ export const api = {
   createStory: (id: string, title: string, description: string) => authorizedRequest<Story>(path(id) + '/stories', body('POST', { title, description })),
   tasks: (id: string) => listAll<Task>(path(id) + '/tasks'),
   task: (id: string, taskId: string) => authorizedRequest<Task>(path(id) + '/tasks/' + encodeURIComponent(taskId)),
+  assignTask: (id: string, taskId: string, assigneeId: string, expectedAssigneeId: string | null, expectedStatus: string) =>
+    authorizedRequest<Task>(path(id) + '/tasks/' + encodeURIComponent(taskId) + '/assignee',
+      body('PATCH', { assigneeId, expectedAssigneeId, expectedStatus })),
+  setPriority: (id: string, taskId: string, priority: Priority, expectedPriority: string) =>
+    authorizedRequest<Task>(path(id) + '/tasks/' + encodeURIComponent(taskId) + '/priority',
+      body('PATCH', { priority, expectedPriority })),
+  sprints: (id: string) => authorizedRequest<SprintInfo[]>(path(id) + '/sprints'),
+  sprint: (id: string, sprintId: string) =>
+    authorizedRequest<SprintDetail>(path(id) + '/sprints/' + encodeURIComponent(sprintId)),
+  updateSprint: (id: string, sprintId: string, changes: SprintChanges) =>
+    authorizedRequest(path(id) + '/sprints/' + encodeURIComponent(sprintId), body('PATCH', changes)),
+  completeSprint: (id: string, sprintId: string, input: Completion) =>
+    authorizedRequest(path(id) + '/sprints/' + encodeURIComponent(sprintId) + '/complete', body('POST', input)),
   documents: (id: string) => listAll<DocumentRecord>(path(id) + '/documents'),
   upload: (id: string, files: File[]) => {
     const form = new FormData()
