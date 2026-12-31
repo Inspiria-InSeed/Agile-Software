@@ -18,6 +18,7 @@ export default function CreateTaskModal({ project, story, members, sprints, onCl
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [sprintId, setSprintId] = useState('')
+  const [points, setPoints] = useState('')
   const [priority, setPriority] = useState<Priority>('MEDIUM')
   const [assigneeId, setAssigneeId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -36,6 +37,7 @@ export default function CreateTaskModal({ project, story, members, sprints, onCl
         title: trimmedTitle,
         assigneeId: assigneeId || undefined,
         priority,
+        storyPoints: points === '' ? undefined : Number(points),
         description: description.trim(),
       })
       if (result.error || !result.data) {
@@ -102,6 +104,9 @@ export default function CreateTaskModal({ project, story, members, sprints, onCl
           <select id="new-priority" className="text-input" value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>
             {priorities.map((value) => <option key={value} value={value}>{label(value)}</option>)}
           </select>
+          <label className="field-label" htmlFor="new-points">Story points (optional)</label>
+          <input id="new-points" className="text-input" type="number" min={0} max={100} step={1}
+            value={points} placeholder="0–100" onChange={(e) => setPoints(e.target.value)} />
           {error && <p className="inline-error" role="alert">{error}</p>}
 
           <footer className="modal-footer">

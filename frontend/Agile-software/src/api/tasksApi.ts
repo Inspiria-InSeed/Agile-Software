@@ -1,6 +1,6 @@
 import { getSession } from './auth'
 import { authorizedRequest } from './client'
-import { api, type Priority, type Task } from './workspace'
+import { api, type Priority, type SprintInfo, type Task } from './workspace'
 import { result } from './workspaceApi'
 import type { AssigneeOption, Sprint, TaskItem, TaskStatus } from '../types'
 
@@ -29,10 +29,7 @@ export type StudentTaskAction =
 
 const statusMap = { TODO: 'To do', IN_PROGRESS: 'In progress', IN_REVIEW: 'In review', DONE: 'Complete', CHANGES_REQUESTED: 'Changes requested' } as const
 const sprintStatuses = { PLANNED: 'Planned', ACTIVE: 'Active', COMPLETED: 'Completed' } as const
-interface ServerSprint {
-  id: string; name: string; projectId: string; status: keyof typeof sprintStatuses
-  plannedStartDate: string | null; plannedEndDate: string | null; goal: string | null; createdAt: string
-}
+type ServerSprint = Omit<SprintInfo, 'progress'>
 
 const root = (projectId: string) => '/projects/' + encodeURIComponent(projectId)
 const sprintPath = (projectId: string, sprintId: string) => root(projectId) + '/sprints/' + encodeURIComponent(sprintId)
@@ -61,7 +58,7 @@ function sprintView(item: ServerSprint, i: number): Sprint {
 export async function loadBoard(id: string, supervisor: boolean): Promise<TaskBoard> {
   const [tasks, sprints] = await Promise.all([
     api.tasks(id),
-    supervisor ? authorizedRequest<ServerSprint[]>(root(id) + '/sprints') : Promise.resolve([]),
+    supervisor ? api.sprints(id) : Promise.resolve([]),
   ])
   const people = new Map<string, AssigneeOption>()
   for (const { assignee } of tasks) if (assignee) people.set(assignee.id, { ...assignee, email: '' })
@@ -70,12 +67,13 @@ export async function loadBoard(id: string, supervisor: boolean): Promise<TaskBo
 export const getTaskBoard = (id: string, supervisor = true) => result(() => loadBoard(id, supervisor))
 export const isAvailableTask = (task: TaskItem) => !task.assigneeId && task.status === 'To do'
 
-export function createTask(input: Pick<TaskItem, 'projectId' | 'title' | 'description' | 'storyId'> & { assigneeId?: string; priority: Priority }) {
+export function createTask(input: Pick<TaskItem, 'projectId' | 'title' | 'description' | 'storyId'> & { assigneeId?: string; priority: Priority; storyPoints?: number }) {
   return result(async () => {
     if (!input.storyId) throw new Error('Select a story first.')
     const url = root(input.projectId) + '/stories/' + encodeURIComponent(input.storyId) + '/tasks'
     return taskView(await authorizedRequest<Task>(url, post({
       title: input.title, description: input.description, assigneeId: input.assigneeId, priority: input.priority,
+      storyPoints: input.storyPoints,
     })))
   })
 }

@@ -4,7 +4,7 @@ import { jest } from '@jest/globals';
 import { validate } from 'class-validator';
 import { PERMISSION_KEY } from '../auth/require-permission.decorator';
 import type { PrismaService } from '../prisma/prisma.service';
-import { CompleteSprintDto } from './dto/sprint.dto';
+import { CompleteSprintDto, UpdateSprintDto } from './dto/sprint.dto';
 import { SprintsController } from './sprints.controller';
 import { SprintsService } from './sprints.service';
 
@@ -31,7 +31,7 @@ describe('Sprint completion', () => {
       sprintIssue: { create: fn(), updateMany: fn().mockResolvedValue({ count: 1 }), createMany: fn() },
       sprintCompletionSnapshot: { create: fn() },
       auditLog: {
-        create: fn(),
+        create: fn(), createMany: fn(),
         findFirst: fn().mockResolvedValue({ metadata: {
           commitment: tasks.map(({ id, points }) => ({ issueId: id, points })),
         } }),
@@ -63,6 +63,46 @@ describe('Sprint completion', () => {
     });
     const invalid = Object.assign(new CompleteSprintDto(), { destination: 'DELETE', targetSprintId: 'bad' });
     expect(await validate(invalid)).toHaveLength(2);
+  });
+
+  it('validates task changes and rejects conflicting selections', async () => {
+    const invalid = Object.assign(new UpdateSprintDto(), { addTaskIds: [next, next], removeTaskIds: ['bad'] });
+    expect(await validate(invalid)).toHaveLength(2);
+    const { service } = setup();
+    await expect(service.updateSprint(leader, projectId, sprintId, { addTaskIds: [next], removeTaskIds: [next] }))
+      .rejects.toThrow(BadRequestException);
+  });
+
+  it.each(['ACTIVE', 'PLANNED'])('saves additions and returns for a %s sprint', async (status) => {
+    const { tx, service } = setup();
+    tx.sprint.findFirst.mockReset().mockResolvedValue({ status });
+    tx.issue.findMany.mockResolvedValue([
+      { id: 'a', status: 'TODO', sprintIssues: [] },
+      { id: 'b', status: 'IN_PROGRESS', sprintIssues: [{ sprintId }] },
+    ]);
+    await service.updateSprint(leader, projectId, sprintId, { addTaskIds: ['a'], removeTaskIds: ['b'] });
+    expect(tx.sprintIssue.createMany).toHaveBeenCalledWith({
+      data: [{ sprintId, issueId: 'a', committed: status === 'PLANNED' }],
+    });
+    expect(tx.sprintIssue.updateMany).toHaveBeenCalledWith({
+      where: { sprintId, issueId: { in: ['b'] }, removedAt: null }, data: { removedAt: expect.any(Date) },
+    });
+    expect(tx.auditLog.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { id: 'b', status: 'DONE', sprintIssues: [{ sprintId }] },
+    { id: 'b', status: 'TODO', sprintIssues: [{ sprintId: next }] },
+    { id: 'b', status: 'TODO', sprintIssues: [] },
+  ])('rejects a stale removal before writing any part of the edit', async (task) => {
+    const { tx, service } = setup();
+    tx.issue.findMany.mockResolvedValue([{ id: 'a', status: 'TODO', sprintIssues: [] }, task]);
+    await expect(service.updateSprint(leader, projectId, sprintId, {
+      name: 'Changed', addTaskIds: ['a'], removeTaskIds: ['b'],
+    })).rejects.toThrow(ConflictException);
+    expect(tx.sprintIssue.createMany).not.toHaveBeenCalled();
+    expect(tx.sprintIssue.updateMany).not.toHaveBeenCalled();
+    expect(tx.sprint.update).not.toHaveBeenCalled();
   });
 
   it('rejects completed tasks in sprint allocation and removal', async () => {

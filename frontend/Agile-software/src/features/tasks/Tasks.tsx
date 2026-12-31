@@ -4,6 +4,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, CalendarDays, CircleDot, Info, UserRound } from 'lucide-react'
 import { api, label, priorities, type Person, type Priority } from '../../api/workspace'
 import { AssignmentDialog, CompleteSprintDialog } from './LeaderDialogs'
+import SprintTaskPicker from './SprintTaskPicker'
+import { sprintSelection } from './sprintSelection'
 import { confirmProgress } from './confirmProgress'
 import { assignTask, createSprint, getTaskBoard, SPRINT_STATUS_LABELS, startSprint, TASK_STATUS_LABELS, moveTaskTo, saveStudentTask, isAvailableTask, type StudentTaskAction } from '../../api/tasksApi'
 import { sprintDates } from '../../utils/sprintDates'
@@ -104,12 +106,28 @@ function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onMove, onP
   )
 }
 
-function SprintModal({ project, sprint, onClose, onSave }: {
+interface SprintForm {
+  name: string; goal: string; startsAt: string; endsAt: string
+  addTaskIds: string[]; removeTaskIds: string[]
+}
+
+function SprintModal({ project, sprint, tasks, onClose, onSave }: {
+  tasks: TaskItem[]
   sprint?: Sprint
   project: ProjectMetadata
   onClose: () => void
-  onSave: (sprint: { name: string; goal: string; startsAt: string; endsAt: string }) => Promise<void>
+  onSave: (sprint: SprintForm) => Promise<void>
 }) {
+  const [toggled, setToggled] = useState(() => new Set<string>())
+  const selection = sprint ? sprintSelection(tasks, sprint.id, toggled) : null
+  function toggle(id: string) {
+    setToggled((previous) => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
   const today = new Date()
   const endDate = new Date(today)
   endDate.setDate(endDate.getDate() + 14)
@@ -123,13 +141,17 @@ function SprintModal({ project, sprint, onClose, onSave }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy || selection?.overLimit || !name.trim()) return
     setBusy(true)
     setError('')
     try {
-      await onSave({ name: name.trim(), goal: goal.trim(), startsAt, endsAt })
+      await onSave({
+        name: name.trim(), goal: goal.trim(), startsAt, endsAt,
+        addTaskIds: selection?.addTaskIds ?? [], removeTaskIds: selection?.removeTaskIds ?? [],
+      })
       onClose()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to create the sprint.')
+      setError(reason instanceof Error ? reason.message : 'Unable to save the sprint.')
     } finally {
       setBusy(false)
     }
@@ -138,15 +160,16 @@ function SprintModal({ project, sprint, onClose, onSave }: {
   return (
     <SectionErrorBoundary section="Sprint dialog">
       {/* The form captures configurable sprint metadata; the API validates dates and generates its sequence number. */}
-      <Modal busy={busy} title={sprint ? 'Edit sprint' : 'Create sprint'} subtitle={`${project.title} · project team`} onClose={onClose} labelledBy="tasks-create-sprint-title">
+      <Modal busy={busy} className={sprint ? 'sprint-edit' : undefined} title={sprint ? 'Edit sprint' : 'Create sprint'} subtitle={`${project.title} · project team`} onClose={onClose} labelledBy="tasks-create-sprint-title">
         <form className="modal-body" onSubmit={(event) => void submit(event)}>
           <label className="field-label" htmlFor="tasks-sprint-name">Sprint name <span className="required-mark">*</span></label>
           <input id="tasks-sprint-name" className="text-input" value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} />
           <label className="field-label" htmlFor="tasks-sprint-goal">Sprint goal</label>
-          <textarea id="tasks-sprint-goal" className="text-input task-description-input" value={goal} onChange={(event) => setGoal(event.target.value)} rows={3} maxLength={1000} />
+          <textarea id="tasks-sprint-goal" className="text-input task-description-input" value={goal} onChange={(event) => setGoal(event.target.value)} rows={sprint ? 2 : 3} maxLength={1000} />
           <div className="sprint-date-fields"><label className="field-label" htmlFor="tasks-sprint-start">Start date<input id="tasks-sprint-start" className="text-input" type="date" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} required={!sprint || !!sprint.startsAt} /></label><label className="field-label" htmlFor="tasks-sprint-end">End date<input id="tasks-sprint-end" className="text-input" type="date" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} min={startsAt} required={!sprint || !!sprint.endsAt} /></label></div>
+          {selection && <SprintTaskPicker selection={selection} disabled={busy} onToggle={toggle}/>}
           {error && <p className="inline-error" role="alert">{error}</p>}
-          <footer className="modal-footer"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !name.trim()}>{busy ? 'Saving…' : sprint ? 'Save changes' : 'Create sprint'}</button></footer>
+          <footer className="modal-footer"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !name.trim() || selection?.overLimit}>{busy ? 'Saving…' : sprint ? 'Save changes' : 'Create sprint'}</button></footer>
         </form>
       </Modal>
     </SectionErrorBoundary>
@@ -441,9 +464,11 @@ export default function Tasks({ project, teamName, canManage, members, leader = 
     }
   }
 
-  async function saveSprint(input: { name: string; goal: string; startsAt: string; endsAt: string }) {
+  async function saveSprint({ addTaskIds, removeTaskIds, ...input }: SprintForm) {
     if (sprintEditor && sprintEditor !== 'new') {
       const changes = {
+        ...(addTaskIds.length > 0 && { addTaskIds }),
+        ...(removeTaskIds.length > 0 && { removeTaskIds }),
         ...(input.name !== sprintEditor.name && { name: input.name }),
         ...(input.goal !== sprintEditor.goal && { goal: input.goal }),
         ...(input.startsAt !== sprintEditor.startsAt && { plannedStartDate: input.startsAt }),
@@ -451,6 +476,11 @@ export default function Tasks({ project, teamName, canManage, members, leader = 
       }
       if (Object.keys(changes).length) {
         await api.updateSprint(project.id, sprintEditor.id, changes)
+        // A previously checked planning row must not silently re-add a removed task on start.
+        const touched = new Set([...addTaskIds, ...removeTaskIds])
+        if (touched.size) setChoices((previous) => Object.fromEntries(
+          Object.entries(previous).map(([id, ids]) => [id, ids.filter((taskId) => !touched.has(taskId))]),
+        ))
         await reload()
       }
       return
@@ -559,7 +589,7 @@ export default function Tasks({ project, teamName, canManage, members, leader = 
           {leaderBacklog ? <BacklogTable tasks={tasks} people={assignees} selectedId={selectedTask?.id} onOpen={openTask} /> : <section className="panel-card task-list-card">
             {/* Planned sprint checkboxes select task IDs; the API applies those assignments only after confirmation. */}
             {showPlanning && plannedSprint ? <>
-              <div className="planned-backlog-summary"><div><strong>{plannedSprint.name} backlog</strong>{canManage && <p>Checked tasks go into this sprint. Use Move task to remove an existing task.</p>}</div><strong>{selectedTaskIds.length} selected</strong></div>
+              <div className="planned-backlog-summary"><div><strong>{plannedSprint.name} backlog</strong>{canManage && <p>Checked tasks go into this sprint. Use Edit sprint to add or remove tasks before starting.</p>}</div><strong>{selectedTaskIds.length} selected</strong></div>
               <div className="table-toolbar task-toolbar"><SearchInput id="tasks-planning-search" value={query} onChange={setQuery} placeholder={workspaceLabels.tasksSearch} /></div>
               {loading ? <p className="empty-state" role="status">Loading tasks...</p> : <div className="table-scroll" role="region" aria-label="Sprint planning backlog" tabIndex={0}>
                 <table className="data-table task-data-table planning-task-table">
@@ -628,7 +658,7 @@ export default function Tasks({ project, teamName, canManage, members, leader = 
             await api.completeSprint(project.id, activeSprint.id, choice)
             switchScope('all')
           })} />}
-        {canManage && sprintEditor && <SprintModal project={project} sprint={sprintEditor === 'new' ? undefined : sprintEditor}
+        {canManage && sprintEditor && <SprintModal tasks={tasks} project={project} sprint={sprintEditor === 'new' ? undefined : sprintEditor}
           onClose={() => setSprintEditor(null)} onSave={saveSprint} />}
         {startingSprint && plannedSprint && <StartSprintModal sprint={plannedSprint} projectTitle={project.title} tasks={tasks.filter((task) => selectedTaskIds.includes(task.id))} assignees={assignees} onClose={() => setStartingSprint(false)} onConfirm={beginSprint} />}
       </div>

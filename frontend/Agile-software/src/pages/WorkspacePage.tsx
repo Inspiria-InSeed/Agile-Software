@@ -17,6 +17,8 @@ import Modal from '../components/common/Modal'
 import SectionErrorBoundary from '../components/common/SectionErrorBoundary'
 import WorkUpdates from '../features/activity/WorkUpdates'
 import Documentation from '../features/documentation/Documentation'
+import SprintPages from '../features/sprints/SprintPages'
+import { sprintUrl } from '../features/sprints/sprintModel'
 import Tasks from '../features/tasks/Tasks'
 import StudentTasks from '../features/student-tasks/StudentTasks'
 import StudentOverview from '../features/student-tasks/StudentOverview'
@@ -27,11 +29,12 @@ import UserStories from '../features/user-stories/UserStories'
 import WorkspaceTeams from '../features/workspace-teams/WorkspaceTeams'
 import type { Sprint, TaskItem, Team, UserStory, WorkspaceContext } from '../types'
 
-type ProjectTab = 'Overview' | 'User stories' | 'Tasks' | 'Teams' | 'Documentation'
+type ProjectTab = 'Overview' | 'User stories' | 'Tasks' | 'Sprints' | 'Teams' | 'Documentation'
 
 function tabFromQuery(value: string | null): ProjectTab {
   if (value === 'user-stories') return 'User stories'
   if (value === 'tasks') return 'Tasks'
+  if (value === 'sprints') return 'Sprints'
   if (value === 'teams') return 'Teams'
   if (value === 'documentation') return 'Documentation'
   return 'Overview'
@@ -70,7 +73,7 @@ function ProjectOverview({ context, loadHistory, entries, assignedTeam, tasks, s
       <SectionErrorBoundary section="Project activity">
         {/* Sprint card uses the selected active sprint and its tasks, keeping dates and progress synchronized with task updates. */}
         <section className="panel-card project-sprint-card">
-          <div className="panel-heading"><div><h2>{activeSprint?.name ?? (memberView ? 'Sprint assignments' : 'No active sprint')} {activeSprint && <span className="sprint-state-badge active">{activeSprint.status}</span>}</h2><p className="muted">{assignedTeam?.name ?? 'No team assigned'}</p></div>{activeSprint && <button type="button" className="button button-secondary" onClick={onOpenTasks}>Sprint details</button>}</div>
+          <div className="panel-heading"><div><h2>{activeSprint?.name ?? (memberView ? 'Sprint assignments' : 'No active sprint')} {activeSprint && <span className="sprint-state-badge active">{activeSprint.status}</span>}</h2><p className="muted">{assignedTeam?.name ?? 'No team assigned'}</p></div>{activeSprint && <Link className="button button-secondary" to={sprintUrl(context.project.id, activeSprint.id)}>Sprint details</Link>}</div>
           {activeSprint ? <>
             <div className="project-sprint-dates"><CalendarDays size={15} />{sprintDates(activeSprint.startsAt, activeSprint.endsAt)}</div>
             <p className="project-sprint-goal">{activeSprint.goal || 'No sprint goal has been set.'}</p>
@@ -197,9 +200,9 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
   const [query, setQuery] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = tabFromQuery(searchParams.get('tab') ?? (searchParams.has('task') ? 'tasks' : null))
-  const tab = student && requested === 'User stories' ? 'Overview' : requested
+  const tab = student && (requested === 'User stories' || requested === 'Sprints') ? 'Overview' : requested
   const library = useProjectDocuments(record, tab, !student)
-  const tabs: ProjectTab[] = ['Overview', 'User stories', 'Tasks', 'Teams', 'Documentation']
+  const tabs: ProjectTab[] = ['Overview', 'User stories', 'Tasks', 'Sprints', 'Teams', 'Documentation']
   const status = record.archivedAt ? label('ARCHIVED') : context.project.status
   function changeTab(next: ProjectTab) {
     setQuery('')
@@ -214,6 +217,7 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
         ? <StudentOverview project={record} team={live.team} userId={user.id} onTab={changeTab}/>
         : <LiveOverview live={live} documents={library.documents} onOpenTasks={() => changeTab('Tasks')}/>}
     </>}
+    {tab === 'Sprints' && !student && <SprintPages project={record} members={live.team?.members ?? []}/>}
     {tab === 'Tasks' && (student
       ? <StudentTasks projectId={record.id} projectTitle={record.title} user={user} query={query} archived={Boolean(record.archivedAt)}/>
       : <Tasks members={members} project={context.project} teamName={live.team?.name} leader={leader} canManage={leader && !record.archivedAt}/>)}

@@ -187,3 +187,24 @@ test('expanded work history follows all pages independently of the six recent up
     '/api/projects/p/overview/updates?page=2&limit=100',
   ])
 })
+
+test('sprint history and details use project-scoped requests with authentication', async () => {
+  await signIn()
+  const record = { id: 's', status: 'COMPLETED', tasks: [{ id: 'carried', status: 'TODO' }] }
+  mockFetch(url => json(url.endsWith('/sprints') ? [record] : record))
+  assert.deepEqual(await api.sprints('p'), [record])
+  assert.deepEqual(await api.sprint('p', 's'), record)
+  assert.deepEqual(calls.map(c => c.url), ['/api/projects/p/sprints', '/api/projects/p/sprints/s'])
+  for (const call of calls) assert.equal(new Headers(call.headers).get('authorization'), 'Bearer first')
+})
+
+test('edit sprint saves metadata, additions and returns with one PATCH', async () => {
+  await signIn()
+  mockFetch(() => json({ id: 's' }))
+  const changes = { name: 'Next demo', addTaskIds: ['a'], removeTaskIds: ['b'] }
+  await api.updateSprint('p', 's', changes)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].method, 'PATCH')
+  assert.equal(calls[0].url, '/api/projects/p/sprints/s')
+  assert.deepEqual(JSON.parse(calls[0].body), changes)
+})

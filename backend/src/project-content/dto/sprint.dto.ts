@@ -58,7 +58,23 @@ export class CreateSprintDto {
 }
 
 // Every field optional: send only what changes.
-export class UpdateSprintDto extends PartialType(CreateSprintDto) {}
+export class UpdateSprintDto extends PartialType(CreateSprintDto) {
+  @ApiPropertyOptional({ type: [String], description: 'Unfinished backlog tasks to add' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  addTaskIds?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: 'Unfinished sprint tasks to return to backlog' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  removeTaskIds?: string[];
+}
 
 export class AddSprintTasksDto {
   @ApiProperty({

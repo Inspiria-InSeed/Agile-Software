@@ -269,6 +269,9 @@ export class SprintsService {
         plannedEndDate ?? current.plannedEndDate,
       );
 
+      // Only touch the selected tasks. The project lock serializes this check with moves and status updates.
+      await this.editTasks(tx, actorId, projectId, sprintId, current.status, dto);
+
       // Fields left undefined are not changed by Prisma.
       await tx.sprint.update({
         where: { id: sprintId },
@@ -288,6 +291,65 @@ export class SprintsService {
     }, TX_OPTIONS);
 
     return this.getSprint(projectId, sprintId);
+  }
+
+  private async editTasks(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    projectId: string,
+    sprintId: string,
+    status: string,
+    { addTaskIds = [], removeTaskIds = [] }: UpdateSprintDto,
+  ) {
+    const add = addTaskIds.map((id) => id.toLowerCase());
+    const remove = removeTaskIds.map((id) => id.toLowerCase());
+    const ids = [...add, ...remove];
+    if (!ids.length) return;
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException('Choose each task only once.');
+    }
+
+    const tasks = await tx.issue.findMany({
+      where: { id: { in: ids }, projectId, type: 'TASK', archivedAt: null },
+      select: {
+        id: true, status: true,
+        sprintIssues: { where: { removedAt: null }, select: { sprintId: true } },
+      },
+    });
+    const adding = new Set(add);
+    const stale = tasks.length !== ids.length || tasks.some((task) => {
+      if (task.status === 'DONE') return true;
+      if (adding.has(task.id)) return task.sprintIssues.length !== 0;
+      return task.sprintIssues[0]?.sprintId !== sprintId.toLowerCase();
+    });
+    if (stale) {
+      throw new ConflictException('A selected task changed or is no longer eligible. Refresh the board and try again.');
+    }
+
+    if (remove.length) {
+      const result = await tx.sprintIssue.updateMany({
+        where: { sprintId, issueId: { in: remove }, removedAt: null },
+        data: { removedAt: new Date() },
+      });
+      if (result.count !== remove.length) throw new ConflictException('Sprint tasks changed. Refresh and try again.');
+      await tx.auditLog.createMany({
+        data: remove.map((taskId) => ({
+          actorId, action: 'SPRINT_TASK_REMOVED', targetType: 'SPRINT', targetId: sprintId,
+          metadata: { projectId, taskId },
+        })),
+      });
+    }
+    if (add.length) {
+      await tx.sprintIssue.createMany({
+        data: add.map((issueId) => ({ sprintId, issueId, committed: status === 'PLANNED' })),
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId, action: 'SPRINT_TASKS_ADDED', targetType: 'SPRINT', targetId: sprintId,
+          metadata: { projectId, taskIds: add },
+        },
+      });
+    }
   }
 
   async addTasks(

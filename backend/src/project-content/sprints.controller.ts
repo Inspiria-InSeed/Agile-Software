@@ -62,7 +62,7 @@ export class SprintsController {
 
   @Patch(':sprintId')
   @RequirePermission('sprint:manage', { param: 'sprintId' })
-  @ApiOperation({ summary: 'Update sprint name, goal or dates (Team Leader)' })
+  @ApiOperation({ summary: 'Update sprint name, goal, dates or tasks (Team Leader)' })
   update(
     @Req() req: AuthenticatedRequest,
     @Param('projectId', new ParseUUIDPipe()) projectId: string,

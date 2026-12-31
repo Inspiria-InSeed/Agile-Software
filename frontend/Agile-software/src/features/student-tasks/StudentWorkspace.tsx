@@ -2,7 +2,7 @@ import SearchInput from '../../components/common/SearchInput'
 import ProjectSearch from './ProjectSearch'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bookmark, Calendar, ChevronRight, FileText, House, PanelsTopLeft, Settings, SquareCheck, Users } from 'lucide-react'
+import { Bookmark, Calendar, CalendarRange, ChevronRight, FileText, House, PanelsTopLeft, Settings, SquareCheck, Users } from 'lucide-react'
 import type { ProjectMetadata } from '../../types'
 import './StudentWorkspace.css'
 
@@ -10,6 +10,7 @@ const tabs = [
   { name: 'Overview', icon: PanelsTopLeft },
   { name: 'User stories', icon: Bookmark },
   { name: 'Tasks', icon: SquareCheck },
+  { name: 'Sprints', icon: CalendarRange },
   { name: 'Teams', icon: Users },
   { name: 'Documentation', icon: FileText },
 ] as const
@@ -73,7 +74,7 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
             </div>
           </div>
           <nav className="sw-tabs">
-            {tabs.filter((item) => leader || item.name !== 'User stories').map(({ name, icon: Icon }) => (
+            {tabs.filter((item) => leader || (item.name !== 'User stories' && item.name !== 'Sprints')).map(({ name, icon: Icon }) => (
               <button type="button" key={name} className={tab === name ? 'active' : ''} onClick={() => onTab(name)}><Icon />{name}</button>
             ))}
           </nav>

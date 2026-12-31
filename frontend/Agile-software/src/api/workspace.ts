@@ -39,6 +39,26 @@ export interface Progress {
   total: number; todo: number; inProgress: number; inReview: number
   changesRequested: number; done: number; percentComplete: number
 }
+export interface SprintChanges {
+  name?: string; goal?: string; plannedStartDate?: string; plannedEndDate?: string
+  addTaskIds?: string[]; removeTaskIds?: string[]
+}
+export interface SprintInfo {
+  id: string; projectId: string; name: string; goal: string | null
+  status: 'PLANNED' | 'ACTIVE' | 'COMPLETED'
+  plannedStartDate: string | null; plannedEndDate: string | null
+  createdAt: string; startedAt: string | null; completedAt: string | null
+  progress: Progress
+}
+export interface SprintTask {
+  id: string; issueNumber: number; title: string; assigneeId: string | null
+  status: 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'CHANGES_REQUESTED' | 'DONE'
+  priority: Priority; storyPoints: number | null; addedAt: string | null; committed?: boolean
+}
+export interface SprintDetail extends SprintInfo {
+  tasks: SprintTask[]
+  committedPoints?: number; completedPoints?: number; remainingPoints?: number
+}
 export interface Overview {
   project: Project & { status: string }; storyCount: number; taskCount: number
   percentComplete: number; taskProgress: Progress
@@ -129,7 +149,10 @@ export const api = {
   setPriority: (id: string, taskId: string, priority: Priority, expectedPriority: string) =>
     authorizedRequest<Task>(path(id) + '/tasks/' + encodeURIComponent(taskId) + '/priority',
       body('PATCH', { priority, expectedPriority })),
-  updateSprint: (id: string, sprintId: string, changes: { name?: string; goal?: string; plannedStartDate?: string; plannedEndDate?: string }) =>
+  sprints: (id: string) => authorizedRequest<SprintInfo[]>(path(id) + '/sprints'),
+  sprint: (id: string, sprintId: string) =>
+    authorizedRequest<SprintDetail>(path(id) + '/sprints/' + encodeURIComponent(sprintId)),
+  updateSprint: (id: string, sprintId: string, changes: SprintChanges) =>
     authorizedRequest(path(id) + '/sprints/' + encodeURIComponent(sprintId), body('PATCH', changes)),
   completeSprint: (id: string, sprintId: string, input: Completion) =>
     authorizedRequest(path(id) + '/sprints/' + encodeURIComponent(sprintId) + '/complete', body('POST', input)),
