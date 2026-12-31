@@ -1,7 +1,7 @@
 import ProjectSearch from './ProjectSearch'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bookmark, Calendar, ChevronRight, FileText, House, PanelsTopLeft, Search, Settings, SquareCheck, Users } from 'lucide-react'
+import { Bookmark, Calendar, ChevronRight, FileText, House, PanelsTopLeft, Settings, SquareCheck, Users } from 'lucide-react'
 import type { ProjectMetadata } from '../../types'
 import './StudentWorkspace.css'
 
@@ -34,7 +34,7 @@ const formatDate = (value: string) => {
     : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export default function StudentWorkspace({ project, teamName, userName, tab, onTab, query, onQuery, children, leader }: Props) {
+export default function StudentWorkspace({ project, teamName, userName, tab, onTab, children, leader }: Props) {
   const initials = userName.split(' ').map((part) => part[0]).join('').slice(0, 2)
   const role = leader ? 'Team leader' : 'Student'
   const created = formatDate(project.createdAt)
@@ -52,13 +52,7 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
       <div className="sw-main">
         <header className="sw-top">
           <span className="sw-crumb"><Link to="/workspace">Workspace</Link><ChevronRight /><b>{project.title}</b></span>
-          {!leader && tab === 'Tasks' && (
-            <label><Search /><input type="search" aria-label="Search tasks" placeholder="Search tasks by key or title" value={query} onChange={(event) => onQuery(event.target.value)} /></label>
-         
-         )}
-         {(leader || tab !== 'Tasks') && (
-  <ProjectSearch />
-)}
+          <ProjectSearch />
           <span className="sw-avatar">{initials}</span>
         </header>
 

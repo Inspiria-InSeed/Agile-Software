@@ -68,3 +68,22 @@
 }
 :root[data-theme='dark'] .st :is(.st-chip, .st-to-do, .st-changes-requested) { background: #2b384d; }
 :root[data-theme='dark'] .st-complete { background: #12392f; color: #7ee0b6; }
+
+.claim-modal .modal-header { padding: 24px 27px 0; border: 0; }
+.claim-modal .modal-header h2 { font-size: 24px; }
+.claim-modal .modal-subtitle { font-size: 13px; }
+.claim-modal .claim-body { padding-block: 18px 25px; }
+.st h2 { font-size: 24px; }
+.st h3 { font-size: 18px; }
+:root[data-theme='dark'] .claim-modal .modal-header h2 { color: #e5ecf5; }
+.st .st-row { min-height: 60px; }
+.st .st-columns { min-height: 45px; align-items: center; }
+.st .st-badge { justify-self: start; border-radius: 6px; }
+.st .st-count { font-size: 12px; }
+.st section h3 { margin: 22px 0 12px; }
+.modal-backdrop:has(.claim-modal) { background: rgb(11 31 68 / .38); backdrop-filter: none; }
+.sw .sw-avatar { background: #ede4fc; color: #5b21b6; }
+@media (max-width: 600px) { .st .st-columns { display: none; } }
+.st .st-row { align-items: center; }
+.st .st-row .st-badge { width: auto; min-width: 0; align-self: center; }
+.st .st-row .st-title { font-weight: 700; }

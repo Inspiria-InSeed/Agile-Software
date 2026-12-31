@@ -5,7 +5,7 @@ import { getTaskBoard, isAvailableTask, saveStudentTask, TASK_STATUS_LABELS, typ
 import { getProjects } from '../../api/workspaceApi'
 import type { TaskItem, TaskStatus, WorkspaceUser } from '../../types'
 import Modal from '../../components/common/Modal'
-import { initial } from '../../api/workspace'
+import { api, initial, label as statusText } from '../../api/workspace'
 import { groupTasks, sharedSprint } from './claimTaskModel'
 import './StudentTasks.css'
 
@@ -19,6 +19,7 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
   const [params, setParams] = useSearchParams()
   const [projects, setProjects] = useState<{ id: string; title: string }[]>([])
   const selected = projectId
+  const [activeSprint, setActiveSprint] = useState('')
   const [board, setBoard] = useState<TaskBoard | null>(null)
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
@@ -33,6 +34,10 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
   useEffect(() => {
     let active = true
     let version = 0
+    // The sprint label is optional, so a failure here must not block the task list.
+    api.overview(selected).then(({ currentSprint }) => {
+      if (active) setActiveSprint(currentSprint ? `${currentSprint.name} · ${statusText(currentSprint.status)}` : '')
+    }).catch(() => undefined)
     async function load() {
       const current = ++version
       try {
@@ -57,7 +62,7 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
   const groups = groupTasks(available, myId, query, isAvailableTask)
   const found = groups.flatMap((group) => group.items)
   const needle = query.trim()
-  const sprint = sharedSprint(found)
+  const sprint = activeSprint || sharedSprint(found)
   const open = found.find((task) => task.id === openId)
   const menu = !!open && menuId === open.id
   const claiming = open && !archived && isAvailableTask(open) ? open : undefined
