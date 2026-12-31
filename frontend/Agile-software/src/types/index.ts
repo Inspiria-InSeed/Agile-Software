@@ -96,6 +96,8 @@ export interface Sprint {
 export interface TaskItem {
   createdAt?: string
   sprintName?: string
+  priority?: string
+  storyLabel?: string
   id: string
   key: string
   projectId: string

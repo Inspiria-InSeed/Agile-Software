@@ -41,21 +41,25 @@ function CreateProject({ close }: { close: () => void }) {
 
 export default function WorkspaceHomePage() {
   const user = getSession()?.user
-  const teacher = user?.globalRole === 'TEACHER'
+  if (!user) return null
+  if (user.globalRole !== 'TEACHER') return <StudentHome userId={user.id} userName={user.name}/>
+  return <ProjectDashboard name={user.name} />
+}
+
+function ProjectDashboard({ name }: { name: string }) {
   const projects = useResource(api.projects)
   const [creating, setCreating] = useState(false)
-  if (user && !teacher) return <StudentHome userId={user.id} userName={user.name}/>
   return <AppShell>
     <div className="workspace-dashboard">
       <header className="page-heading">
-        <div><h1>{teacher ? 'Teacher workspace' : 'My workspace'}</h1><p className="page-description">Welcome back, {user?.name}</p></div>
-        {teacher && <button className="button button-primary" onClick={() => setCreating(true)}><Plus size={16}/>Create project</button>}
+        <div><h1>Teacher workspace</h1><p className="page-description">Welcome back, {name}</p></div>
+        <button className="button button-primary" onClick={() => setCreating(true)}><Plus size={16}/>Create project</button>
       </header>
       <RequestState {...projects} retry={projects.reload}/>
       {projects.data && <section className="panel-card">
-        <div className="panel-heading"><h2>{teacher ? 'Projects' : 'My projects'} · {projects.data.length}</h2>
+        <div className="panel-heading"><h2>Projects · {projects.data.length}</h2>
           <button className="button button-secondary" onClick={projects.reload}>Refresh</button></div>
-        {!projects.data.length && <p className="empty-state roomy">{teacher ? 'No projects yet.' : 'No projects assigned to your team yet.'}</p>}
+        {!projects.data.length && <p className="empty-state roomy">No projects yet.</p>}
         {projects.data.map((p) => <Link className="live-project" key={p.id} to={'/workspace/project?project=' + p.id}>
           <span className="project-code">{p.key}</span>
           <span><strong>{p.title}</strong><small>{p.owningTeam?.name ?? 'Unassigned'} · {date(p.createdAt)}{p.archivedAt ? ' · Archived' : ''}</small></span>

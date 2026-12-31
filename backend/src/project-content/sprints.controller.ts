@@ -18,6 +18,7 @@ import { RequirePermission } from '../auth/require-permission.decorator';
 import {
   AddSprintTasksDto,
   CreateSprintDto,
+  CompleteSprintDto,
   UpdateSprintDto,
 } from './dto/sprint.dto';
 import { SprintsService } from './sprints.service';
@@ -108,5 +109,18 @@ export class SprintsController {
     @Param('sprintId', new ParseUUIDPipe()) sprintId: string,
   ) {
     return this.sprints.startSprint(req.user.userId, projectId, sprintId);
+  }
+
+  @Post(':sprintId/complete')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('sprint:manage', { param: 'sprintId' })
+  @ApiOperation({ summary: 'Complete the active sprint and move unfinished tasks (Team Leader)' })
+  complete(
+    @Req() req: AuthenticatedRequest,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Param('sprintId', new ParseUUIDPipe()) sprintId: string,
+    @Body() dto: CompleteSprintDto,
+  ) {
+    return this.sprints.completeSprint(req.user.userId, projectId, sprintId, dto);
   }
 }

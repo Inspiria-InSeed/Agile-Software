@@ -42,6 +42,13 @@ export interface Overview {
   currentSprint: { id: string; name: string; goal: string | null; status: string; plannedStartDate: string | null; plannedEndDate: string | null; progress: Progress } | null
   recentWorkUpdates: { id: string; targetType: string; targetId: string; actorName: string | null; action: string; targetTitle: string | null; createdAt: string }[]
 }
+// Assigned students receive a summary, without the supervisor audit feed.
+export interface StudentOverviewData {
+  project: Pick<Project, 'id' | 'archivedAt'> & { status?: string }
+  percentComplete: number
+  currentSprint: Overview['currentSprint']
+}
+
 export interface DocumentRecord {
   id: string; projectId: string; filename: string; sizeBytes: number; mediaType: string
   createdAt: string; uploader: Person | null
@@ -79,6 +86,14 @@ export const api = {
   createProject: (input: { title: string; key: string; description: string }) =>
     authorizedRequest<Project>('/projects', body('POST', { ...input, type: 'SCRUM' })),
   overview: (id: string) => authorizedRequest<Overview>(path(id) + '/overview'),
+  studentOverview: async (id: string): Promise<StudentOverviewData> => {
+    const data = await authorizedRequest<StudentOverviewData>(path(id) + '/overview')
+    if (data.project?.id !== id || !Number.isFinite(data.percentComplete) ||
+        data.percentComplete < 0 || data.percentComplete > 100) {
+      throw new Error('Invalid project progress. Please retry.')
+    }
+    return data
+  },
   teams: () => listAll<TeamSummary>('/teams'),
   team: (id: string) => authorizedRequest<Team>(teamPath(id)),
   createTeam: (name: string, studentIds: string[]) => authorizedRequest<TeamSummary>('/teams', body('POST', { name, studentIds })),

@@ -6,6 +6,8 @@ import {
   IsArray,
   IsDateString,
   IsNotEmpty,
+  IsIn,
+  ValidateIf,
   IsOptional,
   IsString,
   IsUUID,
@@ -69,4 +71,19 @@ export class AddSprintTasksDto {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   taskIds!: string[];
+}
+
+export class CompleteSprintDto {
+  @ApiPropertyOptional({
+    enum: ['BACKLOG', 'SPRINT'],
+    description: 'Required when the active sprint still has unfinished tasks.',
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsIn(['BACKLOG', 'SPRINT'])
+  destination?: 'BACKLOG' | 'SPRINT';
+
+  @ApiPropertyOptional({ description: 'Planned sprint in this project, only for SPRINT.' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsUUID()
+  targetSprintId?: string;
 }

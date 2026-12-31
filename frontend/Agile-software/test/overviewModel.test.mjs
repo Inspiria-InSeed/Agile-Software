@@ -30,3 +30,11 @@ test('handles no tasks, no sprint and an empty sprint', () => {
 test('offers nothing to claim in an archived project', () => {
   assert.equal(overviewModel(tasks, overview, 'me', true).available, 0)
 })
+
+test('a failed summary keeps the task list usable without inventing progress', () => {
+  const model = overviewModel(tasks, null, 'me')
+  assert.equal(model.complete, null)
+  assert.equal(model.sprint, null)
+  assert.deepEqual(model.mine.map((t) => t.id), ['sooner', 'later'])
+  assert.equal(model.available, 1)
+})

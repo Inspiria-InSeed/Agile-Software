@@ -43,6 +43,7 @@ function taskView(task: Task): TaskItem {
   if (!status) throw new Error('Unknown task status.')
   return {
     id: task.id, projectId: task.projectId, key: task.key, title: task.title,
+    priority: task.priority, storyLabel: task.story ? task.story.key + ' · ' + task.story.title : undefined,
     description: task.description ?? '', dueDate: task.dueDate?.slice(0, 10),
     status, assigneeId: task.assigneeId, storyId: task.story?.id ?? null,
     sprintId: task.sprint?.id ?? null, sprintName: task.sprint?.name, createdAt: task.createdAt,

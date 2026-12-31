@@ -132,3 +132,12 @@
 .st-blank-icon::after { content: ''; position: absolute; top: 4px; right: 2px; width: 13px; height: 13px; border: 2px solid #fff; border-radius: 50%; background: #ffc928; }
 .st .st-blank h3 { margin: .8em 0 .3em; padding: 0; background: none; font-size: 1.55em; }
 .st-blank p { max-width: 28em; margin: 0; color: #566784; }
+
+.st-info { margin: 0; display: grid; gap: 10px; font-size: .95em; }
+.st-info > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.st-info dt { font-weight: 600; flex: none; }
+.st-info dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.claim-card .st-info { margin-top: 14px; }
+.st-panel .st-block p, .claim-card p { white-space: pre-wrap; }
+:root[data-theme='dark'] .st .st-row.claimed { background: #1c3154; }
+:root[data-theme='dark'] .claim-body { color: var(--muted); }

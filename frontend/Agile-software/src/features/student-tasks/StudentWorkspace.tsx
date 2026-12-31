@@ -1,3 +1,4 @@
+import SearchInput from '../../components/common/SearchInput'
 import ProjectSearch from './ProjectSearch'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -34,7 +35,7 @@ const formatDate = (value: string) => {
     : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export default function StudentWorkspace({ project, teamName, userName, tab, onTab, children, leader }: Props) {
+export default function StudentWorkspace({ project, teamName, userName, tab, onTab, query, onQuery, children, leader }: Props) {
   const initials = userName.split(' ').map((part) => part[0]).join('').slice(0, 2)
   const role = leader ? 'Team leader' : 'Student'
   const created = formatDate(project.createdAt)
@@ -52,7 +53,9 @@ export default function StudentWorkspace({ project, teamName, userName, tab, onT
       <div className="sw-main">
         <header className="sw-top">
           <span className="sw-crumb"><Link to="/workspace">Workspace</Link><ChevronRight /><b>{project.title}</b></span>
-          <ProjectSearch />
+          {!leader && tab === 'Tasks'
+            ? <SearchInput id="student-task-search" value={query} onChange={onQuery} placeholder="Search tasks by key or title" />
+            : <ProjectSearch />}
           <span className="sw-avatar">{initials}</span>
         </header>
 

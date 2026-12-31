@@ -2,8 +2,8 @@ import { useCallback } from 'react'
 import { documentUser, getDocuments, type DocumentProject } from '../../api/docsApi'
 import { useResource } from '../../components/common/useResource'
 
-export function useProjectDocuments(project: DocumentProject, tab: string) {
-  const active = tab === 'Documentation' || tab === 'Overview'
+export function useProjectDocuments(project: DocumentProject, tab: string, includeOverview = true) {
+  const active = tab === 'Documentation' || (includeOverview && tab === 'Overview')
   const { id } = project
   const load = useCallback(async () => {
     if (!active) return []

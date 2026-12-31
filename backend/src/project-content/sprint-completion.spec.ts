@@ -1,0 +1,123 @@
+import 'reflect-metadata';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { jest } from '@jest/globals';
+import { validate } from 'class-validator';
+import { PERMISSION_KEY } from '../auth/require-permission.decorator';
+import type { PrismaService } from '../prisma/prisma.service';
+import { CompleteSprintDto } from './dto/sprint.dto';
+import { SprintsController } from './sprints.controller';
+import { SprintsService } from './sprints.service';
+
+describe('Sprint completion', () => {
+  const projectId = '550e8400-e29b-41d4-a716-446655440001';
+  const sprintId = '550e8400-e29b-41d4-a716-446655440002';
+  const next = '550e8400-e29b-41d4-a716-446655440003';
+  const leader = '550e8400-e29b-41d4-a716-446655440004';
+  const project = { type: 'SCRUM', archivedAt: null };
+  const tasks = [
+    { id: 'a', status: 'DONE', points: 2, committed: true },
+    { id: 'b', status: 'IN_REVIEW', points: 3, committed: true },
+  ];
+
+  function setup() {
+    const fn = () => jest.fn<(...args: unknown[]) => Promise<unknown>>();
+    const tx = {
+      $queryRaw: fn().mockResolvedValueOnce([project]).mockResolvedValueOnce(tasks),
+      sprint: {
+        findFirst: fn().mockResolvedValueOnce({ status: 'ACTIVE' }).mockResolvedValue({ id: next }),
+        update: fn(),
+      },
+      sprintIssue: { updateMany: fn().mockResolvedValue({ count: 1 }), createMany: fn() },
+      sprintCompletionSnapshot: { create: fn() },
+      auditLog: { create: fn() },
+    };
+    const db = {
+      $transaction: (run: (client: typeof tx) => Promise<unknown>) => run(tx),
+      sprint: { findFirst: fn().mockResolvedValue({ id: sprintId, status: 'COMPLETED' }) },
+      sprintIssue: { findMany: fn().mockResolvedValue([]) },
+      sprintCompletionSnapshot: { findUnique: fn().mockResolvedValue({
+        issueSnapshots: tasks.map(({ status }) => ({ finalStatus: status })),
+      }) },
+    };
+    const service = new SprintsService(db as unknown as PrismaService);
+    const finish = (dto: CompleteSprintDto = {}) => service.completeSprint(leader, projectId, sprintId, dto);
+    return { tx, finish, service };
+  }
+
+  it('uses the owning sprint leader permission and validates the payload', async () => {
+    const handler = Reflect.get(SprintsController.prototype, 'complete');
+    expect(Reflect.getMetadata(PERMISSION_KEY, handler)).toEqual({
+      action: 'sprint:manage', source: { param: 'sprintId' },
+    });
+    const invalid = Object.assign(new CompleteSprintDto(), { destination: 'DELETE', targetSprintId: 'bad' });
+    expect(await validate(invalid)).toHaveLength(2);
+  });
+
+  it('moves only unfinished tasks and keeps the original progress and points', async () => {
+    const { tx, finish } = setup();
+    const result = await finish({ destination: 'SPRINT', targetSprintId: next });
+    expect(tx.sprint.findFirst).toHaveBeenLastCalledWith({
+      where: { id: next, projectId, status: 'PLANNED' }, select: { id: true },
+    });
+    expect(tx.sprintIssue.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { sprintId, issueId: { in: ['b'] }, removedAt: null },
+    }));
+    expect(tx.sprintIssue.createMany).toHaveBeenCalledWith({ data: [{ sprintId: next, issueId: 'b' }] });
+    expect(tx.sprintCompletionSnapshot.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ sprintId, committedPoints: 5, completedPoints: 2, remainingPoints: 3 }),
+    }));
+    expect(tx.auditLog.create).toHaveBeenCalledTimes(2);
+    expect(result.progress).toMatchObject({ total: 2, done: 1, percentComplete: 50 });
+  });
+
+  it('closes membership without deleting or reassigning work for backlog', async () => {
+    const { tx, finish } = setup();
+    await finish({ destination: 'BACKLOG' });
+    expect(tx.sprintIssue.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.sprintIssue.createMany).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: 'SPRINT_COMPLETED', targetId: sprintId, actorId: leader }),
+    });
+  });
+
+  it('requires an explicit move when tasks remain and validates the target', async () => {
+    await expect(setup().finish()).rejects.toThrow(ConflictException);
+    await expect(setup().finish({ destination: 'SPRINT' })).rejects.toThrow(BadRequestException);
+    await expect(setup().finish({ destination: 'BACKLOG', targetSprintId: next })).rejects.toThrow(BadRequestException);
+    const { tx, finish } = setup();
+    tx.sprint.findFirst.mockResolvedValue(null);
+    await expect(finish({ destination: 'SPRINT', targetSprintId: next })).rejects.toThrow(BadRequestException);
+    expect(tx.sprint.update).not.toHaveBeenCalled();
+  });
+
+  it('cannot bypass unfinished work by starting a different sprint', async () => {
+    const { tx, service } = setup();
+    tx.sprint.findFirst.mockReset().mockResolvedValueOnce({ status: 'PLANNED' }).mockResolvedValueOnce({ id: sprintId });
+    await expect(service.startSprint(leader, projectId, next)).rejects.toThrow(ConflictException);
+    expect(tx.sprint.update).not.toHaveBeenCalled();
+  });
+
+  it('allows closing the last finished sprint without creating a successor', async () => {
+    const { tx, finish } = setup();
+    tx.$queryRaw.mockReset().mockResolvedValueOnce([project]).mockResolvedValueOnce([tasks[0]]);
+    await finish();
+    expect(tx.sprint.update).toHaveBeenCalledTimes(1);
+    expect(tx.sprintIssue.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects stale leadership, archived projects, wrong projects and double completion', async () => {
+    const former = setup();
+    former.tx.$queryRaw.mockReset().mockResolvedValue([]);
+    await expect(former.finish()).rejects.toThrow(ForbiddenException);
+    const archived = setup();
+    archived.tx.$queryRaw.mockReset().mockResolvedValue([{ ...project, archivedAt: new Date() }]);
+    await expect(archived.finish()).rejects.toThrow(ConflictException);
+    const wrong = setup();
+    wrong.tx.sprint.findFirst.mockReset().mockResolvedValue(null);
+    await expect(wrong.finish()).rejects.toThrow(NotFoundException);
+    const duplicate = setup();
+    duplicate.tx.sprint.findFirst.mockReset().mockResolvedValue({ status: 'COMPLETED' });
+    await expect(duplicate.finish()).rejects.toThrow(ConflictException);
+    expect(duplicate.tx.sprintCompletionSnapshot.create).not.toHaveBeenCalled();
+  });
+});

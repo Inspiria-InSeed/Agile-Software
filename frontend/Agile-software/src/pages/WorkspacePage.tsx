@@ -194,7 +194,7 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = tabFromQuery(searchParams.get('tab') ?? (searchParams.has('task') ? 'tasks' : null))
   const tab = student && requested === 'User stories' ? 'Overview' : requested
-  const library = useProjectDocuments(record, tab)
+  const library = useProjectDocuments(record, tab, !student)
   const tabs: ProjectTab[] = ['Overview', 'User stories', 'Tasks', 'Teams', 'Documentation']
   const status = record.archivedAt ? label('ARCHIVED') : context.project.status
   function changeTab(next: ProjectTab) {
@@ -206,12 +206,12 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
   const content = <SectionErrorBoundary key={tab} section={tab}>
     {tab === 'Overview' && <>
       {library.error && <p role="alert" className="inline-error">{library.error}</p>}
-          {student
-        ? <StudentOverview projectId={record.id} userId={user.id} onTab={changeTab}/>
-        : <LiveOverview live={live} documents={library.documents} onOpenTasks={() => changeTab('Tasks')}/>}  
-        </>}
+      {student
+        ? <StudentOverview project={record} team={live.team} userId={user.id} onTab={changeTab}/>
+        : <LiveOverview live={live} documents={library.documents} onOpenTasks={() => changeTab('Tasks')}/>}
+    </>}
     {tab === 'Tasks' && (student
-      ? <StudentTasks projectId={record.id} user={user} query={query} archived={Boolean(record.archivedAt)}/>
+      ? <StudentTasks projectId={record.id} projectTitle={record.title} user={user} query={query} archived={Boolean(record.archivedAt)}/>
       : <Tasks project={context.project} teamName={live.team?.name} leader={leader} canManage={leader && !record.archivedAt}/>)}
     {tab === 'User stories' && !student && <UserStories project={context.project} leader={leader} archived={Boolean(record.archivedAt)}/>}
     {tab === 'Teams' && (user.role === 'Teacher'

@@ -1,14 +1,17 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { taskProgress } from './overview.service';
 import type {
   AddSprintTasksDto,
   CreateSprintDto,
+  CompleteSprintDto,
   UpdateSprintDto,
 } from './dto/sprint.dto';
 
@@ -59,9 +62,43 @@ function isUniqueViolation(error: unknown): boolean {
 export class SprintsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // Progress of the active tasks currently in a sprint, using the
-  // same calculation as the project overview.
-  private async progress(sprintId: string) {
+  // Serialize allocation, editing, starting and completing in the same order.
+  // The guard runs before the transaction, so recheck the current appointment.
+  private async lockProject(tx: Prisma.TransactionClient, projectId: string, actorId: string) {
+    const [project] = await tx.$queryRaw<{ type: string; archivedAt: Date | null }[]>`
+      SELECT p.type, p.archived_at AS "archivedAt"
+      FROM projects p
+      JOIN teams t ON t.id = p.owning_team_id
+      JOIN team_memberships m ON m.team_id = t.id AND m.user_id = t.leader_id
+      JOIN users u ON u.id = m.user_id
+      WHERE p.id = ${projectId}::uuid AND t.leader_id = ${actorId}::uuid
+        AND u.status = 'ACTIVE' AND u.global_role = 'STUDENT'
+      FOR UPDATE OF p FOR SHARE OF t, m, u
+    `;
+    if (!project) throw new ForbiddenException('Only the current project team leader can manage sprints');
+    if (project.archivedAt) throw new ConflictException('Archived projects cannot be changed');
+    if (project.type !== 'SCRUM') {
+      throw new ConflictException('Sprints are only available for Scrum projects');
+    }
+  }
+
+  private async progress(sprintId: string, status: string) {
+    // Older completed sprints may predate completion snapshots.
+    if (status === 'COMPLETED') {
+      const snapshot = await this.prisma.sprintCompletionSnapshot.findUnique({
+        where: { sprintId },
+        select: { issueSnapshots: { select: { finalStatus: true } } },
+      });
+      if (snapshot) {
+        const counts = new Map<string, number>();
+        for (const { finalStatus } of snapshot.issueSnapshots) {
+          counts.set(finalStatus, (counts.get(finalStatus) ?? 0) + 1);
+        }
+        return taskProgress(Array.from(counts, ([state, total]) => ({
+          status: state, _count: { _all: total },
+        })));
+      }
+    }
     const groups = await this.prisma.issue.groupBy({
       by: ['status'],
       where: {
@@ -83,7 +120,7 @@ export class SprintsService {
     return Promise.all(
       sprints.map(async (sprint) => ({
         ...sprint,
-        progress: await this.progress(sprint.id),
+        progress: await this.progress(sprint.id, sprint.status),
       })),
     );
   }
@@ -121,7 +158,7 @@ export class SprintsService {
 
     return {
       ...sprint,
-      progress: await this.progress(sprintId),
+      progress: await this.progress(sprintId, sprint.status),
       tasks: memberships.map((m) => ({ ...m.issue, addedAt: m.addedAt })),
     };
   }
@@ -132,20 +169,7 @@ export class SprintsService {
     assertDateOrder(plannedStartDate, plannedEndDate);
 
     const sprintId = await this.prisma.$transaction(async (tx) => {
-      const project = await tx.project.findUnique({
-        where: { id: projectId },
-        select: { type: true, archivedAt: true },
-      });
-      if (!project) throw new NotFoundException('Project not found');
-      if (project.archivedAt) {
-        throw new ConflictException('Archived projects cannot receive sprints');
-      }
-      if (project.type !== 'SCRUM') {
-        throw new ConflictException(
-          'Sprints are only available for Scrum projects',
-        );
-      }
-
+      await this.lockProject(tx, projectId, actorId);
       const sprint = await tx.sprint.create({
         data: {
           projectId,
@@ -180,6 +204,7 @@ export class SprintsService {
     dto: UpdateSprintDto,
   ) {
     await this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, projectId, actorId);
       const current = await tx.sprint.findFirst({
         where: { id: sprintId, projectId },
         select: { status: true, plannedStartDate: true, plannedEndDate: true },
@@ -225,7 +250,7 @@ export class SprintsService {
   ) {
     try {
       await this.prisma.$transaction(async (tx) => {
-        // Lock the sprint row so allocations to it run one at a time.
+        await this.lockProject(tx, projectId, actorId);
         const [sprint] = await tx.$queryRaw<{ status: string }[]>`
           SELECT status FROM sprints
           WHERE id = ${sprintId}::uuid AND project_id = ${projectId}::uuid
@@ -296,6 +321,7 @@ export class SprintsService {
     taskId: string,
   ) {
     await this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, projectId, actorId);
       const sprint = await tx.sprint.findFirst({
         where: { id: sprintId, projectId },
         select: { status: true },
@@ -329,12 +355,7 @@ export class SprintsService {
   async startSprint(actorId: string, projectId: string, sprintId: string) {
     try {
       await this.prisma.$transaction(async (tx) => {
-        // Lock the project so two sprints cannot be started at once.
-        const [project] = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM projects WHERE id = ${projectId}::uuid FOR UPDATE
-        `;
-        if (!project) throw new NotFoundException('Project not found');
-
+        await this.lockProject(tx, projectId, actorId);
         const sprint = await tx.sprint.findFirst({
           where: { id: sprintId, projectId },
           select: { status: true },
@@ -350,36 +371,8 @@ export class SprintsService {
         });
 
         if (active) {
-          // Rule: every task of the current sprint must be DONE first.
-          const unfinished = await tx.issue.count({
-            where: {
-              type: 'TASK',
-              archivedAt: null,
-              status: { not: 'DONE' },
-              sprintIssues: { some: { sprintId: active.id, removedAt: null } },
-            },
-          });
-          if (unfinished > 0) {
-            throw new ConflictException(
-              `Complete all tasks in the current sprint before starting a new one (${unfinished} remaining)`,
-            );
-          }
-
-          await tx.sprint.update({
-            where: { id: active.id },
-            data: { status: 'COMPLETED', completedAt: new Date() },
-            select: { id: true },
-          });
-
-          await tx.auditLog.create({
-            data: {
-              actorId,
-              action: 'SPRINT_COMPLETED',
-              targetType: 'SPRINT',
-              targetId: active.id,
-              metadata: { projectId },
-            },
-          });
+          // Starting another sprint never implicitly moves unfinished work.
+          await this.finishActive(tx, actorId, projectId, active.id, {});
         }
 
         await tx.sprint.update({
@@ -407,5 +400,109 @@ export class SprintsService {
     }
 
     return this.getSprint(projectId, sprintId);
+  }
+
+  async completeSprint(
+    actorId: string,
+    projectId: string,
+    sprintId: string,
+    dto: CompleteSprintDto,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockProject(tx, projectId, actorId);
+      const sprint = await tx.sprint.findFirst({
+        where: { id: sprintId, projectId },
+        select: { status: true },
+      });
+      if (!sprint) throw new NotFoundException('Sprint not found');
+      if (sprint.status !== 'ACTIVE') {
+        throw new ConflictException('Only active sprints can be completed');
+      }
+      await this.finishActive(tx, actorId, projectId, sprintId, dto);
+    }, TX_OPTIONS);
+    return this.getSprint(projectId, sprintId);
+  }
+
+  private async finishActive(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    projectId: string,
+    sprintId: string,
+    { destination, targetSprintId }: CompleteSprintDto,
+  ) {
+    if ((destination === 'SPRINT') !== Boolean(targetSprintId)) {
+      throw new BadRequestException('Provide targetSprintId only for a SPRINT destination');
+    }
+    if (targetSprintId) {
+      const target = await tx.sprint.findFirst({
+        where: { id: targetSprintId, projectId, status: 'PLANNED' },
+        select: { id: true },
+      });
+      if (!target) throw new BadRequestException('Choose a planned sprint in this project');
+    }
+
+    // Capture the original workload before any memberships are closed.
+    const tasks = await tx.$queryRaw<{
+      id: string; status: string; points: number; committed: boolean;
+    }[]>`
+      SELECT i.id, i.status, COALESCE(i.story_points, 0) AS points, si.committed
+      FROM sprint_issues si JOIN issues i ON i.id = si.issue_id
+      WHERE si.sprint_id = ${sprintId}::uuid AND si.removed_at IS NULL
+        AND i.project_id = ${projectId}::uuid AND i.type = 'TASK' AND i.archived_at IS NULL
+      ORDER BY i.id FOR UPDATE OF i, si
+    `;
+    const unfinished = tasks.filter((task) => task.status !== 'DONE');
+    if (unfinished.length && !destination) {
+      throw new ConflictException(
+        `Complete the ${unfinished.length} remaining tasks or choose where to move them before closing the sprint`,
+      );
+    }
+
+    const completedAt = new Date();
+    const issues = tasks.map(({ id, status, points, committed }) => ({
+      issueId: id, finalStatus: status, points, committed, completed: status === 'DONE',
+    }));
+    const sum = (rows: { points: number }[]) => rows.reduce((n, row) => n + row.points, 0);
+    await tx.sprint.update({
+      where: { id: sprintId },
+      data: { status: 'COMPLETED', completedAt },
+      select: { id: true },
+    });
+    await tx.sprintCompletionSnapshot.create({
+      data: {
+        sprintId,
+        committedPoints: sum(issues.filter((i) => i.committed)),
+        completedPoints: sum(issues.filter((i) => i.completed)),
+        remainingPoints: sum(unfinished),
+        issueSnapshots: issues.length ? { createMany: { data: issues } } : undefined,
+      },
+      select: { id: true },
+    });
+
+    const taskIds = unfinished.map((task) => task.id);
+    if (taskIds.length) {
+      const removed = await tx.sprintIssue.updateMany({
+        where: { sprintId, issueId: { in: taskIds }, removedAt: null },
+        data: { removedAt: completedAt },
+      });
+      if (removed.count !== taskIds.length) throw new ConflictException('Sprint tasks changed');
+      if (targetSprintId) {
+        await tx.sprintIssue.createMany({
+          data: taskIds.map((issueId) => ({ sprintId: targetSprintId, issueId })),
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId, action: 'SPRINT_TASKS_ADDED', targetType: 'SPRINT',
+            targetId: targetSprintId, metadata: { projectId, fromSprintId: sprintId, taskIds },
+          },
+        });
+      }
+    }
+    await tx.auditLog.create({
+      data: {
+        actorId, action: 'SPRINT_COMPLETED', targetType: 'SPRINT', targetId: sprintId,
+        metadata: { projectId, taskIds, destination: destination ?? null, targetSprintId: targetSprintId ?? null },
+      },
+    });
   }
 }

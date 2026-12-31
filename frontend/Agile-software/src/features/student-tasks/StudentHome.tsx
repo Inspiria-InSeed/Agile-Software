@@ -5,7 +5,7 @@ import { api, initial, label } from '../../api/workspace'
 import { useResource } from '../../components/common/useResource'
 import RequestState from '../../components/common/RequestState'
 import { sprintDates } from '../../utils/sprintDates'
-import ProjectSearch from './ProjectSearch'
+import { ProjectSearch } from './ProjectSearch'
 import NoProjectAssigned from './NoProjectAssigned'
 import { summarise } from './homeSummary'
 import './StudentWorkspace.css'
@@ -22,18 +22,22 @@ function Bar({ value, name }: { value: number; name: string }) {
 export default function StudentHome({ userId, userName }: { userId: string; userName: string }) {
   const load = useCallback(async () => {
     const projects = await api.projects()
+    const activeTeam = projects.find((p) => !p.archivedAt && p.owningTeamId)?.owningTeamId
+    const team = activeTeam ? api.team(activeTeam).catch(() => null) : null
     const data = await Promise.all(projects.map(async (project) => {
       const [tasks, overview] = await Promise.all([
-        api.tasks(project.id),
-        // The sprint card is optional: the page still works if the overview is refused.
-        api.overview(project.id).catch(() => null),
+        project.archivedAt ? [] : api.tasks(project.id),
+        api.studentOverview(project.id).catch(() => null),
       ])
       return { project, tasks, overview }
     }))
-    return summarise(data, userId)
+    const roster = await team
+    const leader = roster?.leaderId === userId && roster.members.some((member) => member.userId === userId)
+    return { ...summarise(data, userId), leader, teamUnavailable: Boolean(activeTeam && !roster) }
   }, [userId])
   const result = useResource(load)
   const home = result.data
+  const role = !home || home.teamUnavailable ? '' : home.leader ? 'Team leader' : 'Student'
   const tasksUrl = (id?: string) => id ? projectUrl(id) + '&tab=tasks' : '/workspace'
 
   return (
@@ -43,19 +47,23 @@ export default function StudentHome({ userId, userName }: { userId: string; user
           <Link className="active" to="/workspace"><House />Workspace</Link>
           <Link to="/settings"><Settings />Settings</Link>
         </nav>
-        <div className="sw-user"><span className="sw-avatar">{initial(userName)}</span><span>{userName}<small>Student</small></span></div>
+        <div className="sw-user"><span className="sw-avatar">{initial(userName)}</span><span>{userName}<small>{role}</small></span></div>
       </aside>
       <div className="sw-main">
         <header className="sw-top">
           <span className="sw-crumb">Workspace</span>
-          <ProjectSearch />
+          <ProjectSearch projects={home?.projects.map(({ project }) => project)} error={result.error} />
           <span className="sw-avatar">{initial(userName)}</span>
         </header>
         <main className="sw-body">
-          <h1>Student workspace</h1>
+          <h1>{role ? role + ' workspace' : 'Workspace'}</h1>
           <p className="sh-muted">Welcome back, {userName.split(' ')[0]}.</p>
           <RequestState {...result} retry={result.reload} />
-                    {home && !home.projects.length && <NoProjectAssigned />}
+          {home && (home.teamUnavailable || home.projects.some((p) => p.percent === null)) &&
+            <p className="inline-error" role="alert">Some workspace details are unavailable.{' '}
+              <button type="button" className="button button-secondary" onClick={result.reload}>Retry</button>
+            </p>}
+          {home && !home.projects.length && <NoProjectAssigned />}
           {home && home.projects.length > 0 && <>
             <ul className="sh-card sh-stats">
               <li><Layers /><b>{home.projects.length}</b>{home.projects.length === 1 ? 'Project' : 'Projects'}</li>
@@ -73,8 +81,8 @@ export default function StudentHome({ userId, userName }: { userId: string; user
                       <span className="sh-grow"><strong>{project.title}</strong><span className="sh-muted">{project.owningTeam?.name ?? 'Unassigned'}</span></span>
                       <span className="sh-pill">{status}</span><ChevronRight />
                     </Link>
-                    <div className="sh-split sh-line"><span className="sh-muted">Project completion</span><b>{percent}%</b></div>
-                    <Bar value={percent} name={project.title + ' completion'} />
+                    <div className="sh-split sh-line"><span className="sh-muted">Project completion</span><b>{percent === null ? 'Unavailable' : percent + '%'}</b></div>
+                    {percent !== null && <Bar value={percent} name={project.title + ' completion'} />}
                   </div>)}
                 </section>
                 {home.sprints.map((sprint) => <section className="sh-card sh-sprint" key={sprint.id}>

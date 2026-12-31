@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Check, ChevronDown, Circle, Clock, Inbox, Info, Tag, Users, X } from 'lucide-react'
 import { getTaskBoard, isAvailableTask, saveStudentTask, TASK_STATUS_LABELS, type StudentTaskAction, type TaskBoard } from '../../api/tasksApi'
-import { getProjects } from '../../api/workspaceApi'
+import { calendarDate } from '../../utils/sprintDates'
 import type { TaskItem, TaskStatus, WorkspaceUser } from '../../types'
 import Modal from '../../components/common/Modal'
 import { api, initial, label as statusText } from '../../api/workspace'
-import { groupTasks, sharedSprint } from './claimTaskModel'
+import { groupTasks } from './claimTaskModel'
 import './StudentTasks.css'
 
 const tone = (status: string) => `st-badge st-${status.toLowerCase().replace(/ /g, '-')}`
@@ -15,9 +15,18 @@ function badge(status: TaskStatus) {
   const Icon = status === TASK_STATUS_LABELS.todo ? Circle : status === TASK_STATUS_LABELS.complete ? Check : Clock
   return <span className={tone(status)}><Icon aria-hidden="true" />{label(status)}</span>
 }
-export default function StudentTasks({ projectId, user, query, archived }: { archived: boolean; projectId: string; user: WorkspaceUser; query: string }) {
+function TaskInfo({ task }: { task: TaskItem }) {
+  return <dl className="st-info">
+    {task.priority && <div><dt>Priority</dt><dd>{statusText(task.priority)}</dd></div>}
+    <div><dt>Due date</dt><dd>{calendarDate(task.dueDate) || 'Not set'}</dd></div>
+    {task.storyLabel && <div><dt>User story</dt><dd>{task.storyLabel}</dd></div>}
+  </dl>
+}
+
+export default function StudentTasks({ projectId, projectTitle, user, query, archived }: {
+  archived: boolean; projectId: string; projectTitle: string; user: WorkspaceUser; query: string
+}) {
   const [params, setParams] = useSearchParams()
-  const [projects, setProjects] = useState<{ id: string; title: string }[]>([])
   const selected = projectId
   const [activeSprint, setActiveSprint] = useState('')
   const [board, setBoard] = useState<TaskBoard | null>(null)
@@ -26,50 +35,50 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
   const [retry, setRetry] = useState(0)
   const [pending, setPending] = useState('')
   const saving = useRef(false)
+  const requestVersion = useRef(0)
   const panel = useRef<HTMLElement>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
-    const [claimed, setClaimed] = useState<TaskItem | null>(null)
-  const [conflict, setConflict] = useState<{ key: string; name: string } | null>(null)
+  const [claimed, setClaimed] = useState<TaskItem | null>(null)
+  const [conflict, setConflict] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState('')
   const openId = params.get('task')
   const myId = user.id
 
   useEffect(() => {
     let active = true
-    let version = 0
-    // The sprint label is optional, so a failure here must not block the task list.
-    api.overview(selected).then(({ currentSprint }) => {
-      if (active) setActiveSprint(currentSprint ? `${currentSprint.name} · ${statusText(currentSprint.status)}` : '')
-    }).catch(() => undefined)
     async function load() {
-      const current = ++version
+      const current = ++requestVersion.current
       try {
-        const [list, result] = await Promise.all([getProjects(), getTaskBoard(selected, false)])
-        if (!active || current !== version || saving.current) return
-        if (!list.data || !result.data) throw new Error(list.error || result.error || 'Unable to load tasks.')
-        setProjects(list.data)
+        // The optional sprint label must not delay the task board.
+        if (!archived) void api.studentOverview(selected).then(({ currentSprint }) => {
+          if (active && current === requestVersion.current) {
+            setActiveSprint(currentSprint?.status === 'ACTIVE' ? currentSprint.name + ' · Active' : '')
+          }
+        }).catch(() => { if (active && current === requestVersion.current) setActiveSprint('') })
+        const result = await getTaskBoard(selected, false)
+        if (!active || current !== requestVersion.current || saving.current) return
+        if (!result.data) throw new Error(result.error || 'Unable to load tasks.')
         setBoard(result.data)
         setLoadError('')
       } catch (reason) {
-        if (active && current === version) setLoadError(reason instanceof Error ? reason.message : 'Unable to load tasks.')
+        if (active && current === requestVersion.current) setLoadError(reason instanceof Error ? reason.message : 'Unable to load tasks.')
       }
     }
     // Another tab may have claimed a task while this list was open.
     function refresh() { if (!saving.current) void load() }
     refresh()
     window.addEventListener('focus', refresh)
-    return () => { active = false; window.removeEventListener('focus', refresh) }
-  }, [selected, retry])
+    return () => { active = false; requestVersion.current = 0; window.removeEventListener('focus', refresh) }
+  }, [selected, retry, archived])
 
-  const available = board?.tasks.filter((task) => task.assigneeId === myId || isAvailableTask(task)) ?? []
+  const available = board?.tasks.filter((task) => task.assigneeId === myId || (!archived && isAvailableTask(task))) ?? []
   const groups = groupTasks(available, myId, query, isAvailableTask)
   const found = groups.flatMap((group) => group.items)
   const needle = query.trim()
-  const sprint = activeSprint || sharedSprint(found)
   const open = found.find((task) => task.id === openId)
   const menu = !!open && menuId === open.id
   const claiming = open && !archived && isAvailableTask(open) ? open : undefined
   const detail = claiming ? undefined : open
-  const projectTitle = projects.find((project) => project.id === selected)?.title
 
   useEffect(() => {
     if (detail && window.innerWidth <= 1000) panel.current?.scrollIntoView({ block: 'start' })
@@ -90,31 +99,47 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
   async function save(task: TaskItem, action: StudentTaskAction) {
     if (saving.current) return
     saving.current = true
+    const version = ++requestVersion.current
     setPending(action.kind === 'claim' ? 'Claiming task…' : 'Saving status…')
     setMenuId(null)
     setError('')
     setConflict(null)
+    setClaimed(null)
+    setFeedback('')
     try {
       const result = await saveStudentTask(selected, task.id, myId, action)
+      if (version !== requestVersion.current) return
       if (!result.data) throw new Error(result.error || 'Unable to update this task.')
       const saved = result.data
       setBoard((current) => current && { ...current, tasks: current.tasks.map((item) => item.id === saved.id ? saved : item) })
       window.dispatchEvent(new Event('agile-task-board-updated'))
-            if (action.kind === 'claim') {
+      if (action.kind === 'claim') {
         setClaimed(saved)
         show(null)
+      } else {
+        setFeedback(saved.key + ' updated to ' + label(saved.status) + '.')
       }
     } catch (reason) {
-      // A failed claim may mean a teammate got there first, so check who has the task now.
-      const latest = action.kind === 'claim' ? await api.task(selected, task.id).catch(() => null) : null
-      if (latest?.assigneeId && latest.assigneeId !== myId) {
-        setClaimed(null)
+      // Once another student claims a task, its details are no longer readable.
+      // Reconcile against the signed-in student's permitted list instead.
+      const fresh = await getTaskBoard(selected, false)
+      if (version !== requestVersion.current) return
+      if (!fresh.data) {
+        setLoadError(fresh.error || 'Unable to reload tasks.')
+        return
+      }
+      setBoard(fresh.data)
+      const latest = fresh.data.tasks.find((item) => item.id === task.id)
+      if (action.kind === 'claim' && latest?.assigneeId === myId) {
+        setClaimed(latest)
         show(null)
-        setConflict({ key: task.key, name: latest.assignee?.name ?? 'A teammate' })
+      } else if (action.kind === 'claim' && (!latest || (latest.assigneeId !== myId && !isAvailableTask(latest)))) {
+        show(null)
+        setConflict(task.key)
       } else {
+        if (!latest || latest.assigneeId !== task.assigneeId) show(null)
         setError(reason instanceof Error ? reason.message : 'Unable to update this task.')
       }
-      setRetry((value) => value + 1)
     } finally {
       saving.current = false
       setPending('')
@@ -137,10 +162,11 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
       <div className="st-main">
         <div className="st-head">
           <h2>Tasks</h2>
-          {sprint && <span className="st-sprint">{sprint}</span>}
+          {activeSprint && <span className="st-sprint">{activeSprint}</span>}
         </div>
-        {error && <p className="inline-error" role="alert">{error}</p>}
-                {claimed && (
+        {error && !claiming && <p className="inline-error" role="alert">{error}</p>}
+        {feedback && <p className="st-toast" role="status"><Check aria-hidden="true" />{feedback}</p>}
+        {claimed && (
           <div className="st-toast" role="status">
             <Check aria-hidden="true" />
             <div>
@@ -155,7 +181,7 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
             <Info aria-hidden="true" />
             <div>
               <strong>Task already claimed</strong>
-              <p>{conflict.name} claimed {conflict.key} first. The available list has been updated.</p>
+              <p>{conflict} is no longer available to claim. The task list has been refreshed.</p>
             </div>
             <button type="button" aria-label="Dismiss" onClick={() => setConflict(null)}><X aria-hidden="true" /></button>
           </div>
@@ -168,14 +194,15 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
             <div className="st-blank">
               <span className="st-blank-icon"><Inbox aria-hidden="true" /></span>
               <h3>No tasks yet</h3>
-              <p>You have no assigned tasks, and there are no open tasks to claim in {projectTitle ?? 'this project'}. New tasks will appear here.</p>
+              <p>{archived ? 'You have no assigned tasks in this archived project.' :
+                'You have no assigned tasks, and there are no open tasks to claim in ' + projectTitle + '. New tasks will appear here.'}</p>
             </div>
-          ) : groups.map((group) => (
+          ) : groups.filter((group) => !archived || group.title === 'My tasks').map((group) => (
             <section key={group.title}>
               <h3>{group.title} <span className="st-count">{group.items.length}</span></h3>
               <div className="st-table">
                 <div className="st-columns"><span>Key</span><span>Task</span><span>Status</span></div>
-                                {[...group.items].sort((a, b) => Number(b.id === claimed?.id) - Number(a.id === claimed?.id)).map((task) => (
+                {[...group.items].sort((a, b) => Number(b.id === claimed?.id) - Number(a.id === claimed?.id)).map((task) => (
                   <button type="button" key={task.id} disabled={!!pending} className={`st-row${task.id === openId ? ' selected' : ''}${task.id === claimed?.id ? ' claimed' : ''}`} onClick={() => show(task.id)}>
                     <b>{task.key}</b><span className="st-title">{task.title}</span>{badge(task.status)}
                   </button>
@@ -195,6 +222,7 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
               <div className="claim-line"><b>{claiming.key}</b>{badge(claiming.status)}</div>
               <h3>{claiming.title}</h3>
               {claiming.description && <p>{claiming.description}</p>}
+              <TaskInfo task={claiming} />
               <div className="claim-line claim-assign"><span>Assign to</span><span className="claim-person"><i aria-hidden="true">{initial(user.name)}</i>{user.name}</span></div>
             </div>
             <p>The task will move to My tasks and will no longer be available for teammates to claim.</p>
@@ -213,15 +241,16 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
           <span className="st-key">{detail.key}</span>
           <h4>{detail.title}</h4>
           <span className={tone(detail.status)}>{label(detail.status)}</span>
-          <div className="st-block"><strong>Description</strong><p>{detail.description}</p></div>
+          <div className="st-block"><strong>Description</strong><p>{detail.description || 'No description provided.'}</p></div>
           <div className="st-field"><Users /><strong>Assignee</strong><span className="st-chip">{board.assignees.find((person) => person.id === detail.assigneeId)?.name ?? (detail.assigneeId === myId ? user.name : 'Unassigned')}</span></div>
           <div className="st-field"><Tag /><strong>Sprint</strong><span className="st-chip">{detail.sprintName ?? 'Backlog'}</span></div>
 
+          <TaskInfo task={detail} />
           {pending && <span role="status">{pending}</span>}
 
           {!archived && detail.assigneeId === myId && (
             <div className="st-drop">
-              <button type="button" disabled={!!pending} aria-expanded={menu} onClick={() => setMenuId(menu ? null : detail.id)}>{label(detail.status)}<ChevronDown /></button>
+              <button type="button" aria-label={'Update status, currently ' + label(detail.status)} disabled={!!pending} aria-expanded={menu} onClick={() => setMenuId(menu ? null : detail.id)}>{label(detail.status)}<ChevronDown /></button>
               {menu && (
                 <ul>
                   {Object.values(TASK_STATUS_LABELS).map((status) => (

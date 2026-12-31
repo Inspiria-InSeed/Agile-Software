@@ -15,7 +15,6 @@
 .sw .project-files .page-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .sw .project-files .page-heading h1 { font-size: 24px; margin: 0; }
 .sw .project-files .panel-card { background: none; border: 0; box-shadow: none; padding: 0; }
-.sw .project-files .project-file-source:not(:has(~ .inline-error)),
 .sw .project-files .table-toolbar .muted { display: none; }
 .sw .project-files .table-toolbar { justify-content: flex-start; padding: 0; margin: 18px 0 16px; }
 .sw .project-files .table-toolbar > :first-child { width: 320px; max-width: 100%; }

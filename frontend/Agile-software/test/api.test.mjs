@@ -136,3 +136,19 @@ test('documents are multipart and download remains authenticated', async () => {
   assert.equal(await (await api.download('p', 'doc')).text(), 'pdf content')
   assert.equal(calls[1].headers.get('Authorization'), 'Bearer first')
 })
+
+test('student overview uses the assigned project summary without supervisor calls', async () => {
+  await signIn()
+  const summary = { project: { id: 'p', archivedAt: null }, percentComplete: 33, currentSprint: null, recentWorkUpdates: [] }
+  mockFetch(() => json(summary))
+  assert.deepEqual(await api.studentOverview('p'), summary)
+  assert.deepEqual(calls.map((call) => call.url), ['/api/projects/p/overview'])
+})
+
+test('rejects a different project or an invalid completion percentage', async () => {
+  await signIn()
+  for (const [id, percentComplete] of [['q', 25], ['p', null], ['p', -1], ['p', 101]]) {
+    mockFetch(() => json({ project: { id, archivedAt: null }, percentComplete, currentSprint: null }))
+    await assert.rejects(api.studentOverview('p'), /Invalid project progress/)
+  }
+})
