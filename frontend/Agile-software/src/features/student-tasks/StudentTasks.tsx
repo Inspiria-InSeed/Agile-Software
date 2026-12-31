@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Check, ChevronDown, Circle, Clock, Tag, Users, X } from 'lucide-react'
+import { Check, ChevronDown, Circle, Clock, Info, Tag, Users, X } from 'lucide-react'
 import { getTaskBoard, isAvailableTask, saveStudentTask, TASK_STATUS_LABELS, type StudentTaskAction, type TaskBoard } from '../../api/tasksApi'
 import { getProjects } from '../../api/workspaceApi'
 import type { TaskItem, TaskStatus, WorkspaceUser } from '../../types'
@@ -29,6 +29,7 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
   const panel = useRef<HTMLElement>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
     const [claimed, setClaimed] = useState<TaskItem | null>(null)
+  const [conflict, setConflict] = useState<{ key: string; name: string } | null>(null)
   const openId = params.get('task')
   const myId = user.id
 
@@ -92,6 +93,7 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
     setPending(action.kind === 'claim' ? 'Claiming task…' : 'Saving status…')
     setMenuId(null)
     setError('')
+    setConflict(null)
     try {
       const result = await saveStudentTask(selected, task.id, myId, action)
       if (!result.data) throw new Error(result.error || 'Unable to update this task.')
@@ -103,7 +105,15 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
         show(null)
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to update this task.')
+      // A failed claim may mean a teammate got there first, so check who has the task now.
+      const latest = action.kind === 'claim' ? await api.task(selected, task.id).catch(() => null) : null
+      if (latest?.assigneeId && latest.assigneeId !== myId) {
+        setClaimed(null)
+        show(null)
+        setConflict({ key: task.key, name: latest.assignee?.name ?? 'A teammate' })
+      } else {
+        setError(reason instanceof Error ? reason.message : 'Unable to update this task.')
+      }
       setRetry((value) => value + 1)
     } finally {
       saving.current = false
@@ -138,6 +148,16 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
               <p>{claimed.key} is now in My tasks.</p>
             </div>
             <button type="button" aria-label="Dismiss" onClick={() => setClaimed(null)}><X aria-hidden="true" /></button>
+          </div>
+        )}
+        {conflict && (
+          <div className="st-toast st-alert" role="alert">
+            <Info aria-hidden="true" />
+            <div>
+              <strong>Task already claimed</strong>
+              <p>{conflict.name} claimed {conflict.key} first. The available list has been updated.</p>
+            </div>
+            <button type="button" aria-label="Dismiss" onClick={() => setConflict(null)}><X aria-hidden="true" /></button>
           </div>
         )}
         {openId && !available.some((task) => task.id === openId) && (

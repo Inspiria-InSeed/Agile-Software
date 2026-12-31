@@ -124,3 +124,5 @@
   background: #eef4fe;
   box-shadow: inset 4px 0 #f7c948;
 }
+
+.st .st-toast.st-alert { background: #fff6da; border-color: #f3dfa0; color: #7a4d00; }

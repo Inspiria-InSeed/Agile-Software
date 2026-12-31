@@ -16,3 +16,10 @@ test('the claimed row is highlighted', () => {
   assert.ok(read('StudentTasks.tsx').includes("' claimed'"))
   assert.ok(read('StudentTasks.css').includes('.st .st-row.claimed'))
 })
+
+test('a claim lost to a teammate shows a warning', () => {
+  const source = read('StudentTasks.tsx')
+  assert.ok(source.includes('<strong>Task already claimed</strong>'))
+  assert.ok(source.includes('latest.assigneeId !== myId'))
+  assert.ok(source.includes('setConflict(null)'))
+})
