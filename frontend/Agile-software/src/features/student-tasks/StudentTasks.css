@@ -87,3 +87,40 @@
 .st .st-row { align-items: center; }
 .st .st-row .st-badge { width: auto; min-width: 0; align-self: center; }
 .st .st-row .st-title { font-weight: 700; }
+.st .st-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 14px 20px;
+  background: #e5f7ee;
+  border: 1px solid #bfe5d1;
+  border-radius: 8px;
+  color: #0f6b42;
+  font-size: 13px;
+}
+
+.st .st-toast svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.st .st-toast p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.st .st-toast button {
+  margin-left: auto;
+  padding: 6px;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.st .st-row.claimed {
+  background: #eef4fe;
+  box-shadow: inset 4px 0 #f7c948;
+}

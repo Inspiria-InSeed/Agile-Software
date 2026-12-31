@@ -28,6 +28,7 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
   const saving = useRef(false)
   const panel = useRef<HTMLElement>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
+    const [claimed, setClaimed] = useState<TaskItem | null>(null)
   const openId = params.get('task')
   const myId = user.id
 
@@ -97,7 +98,10 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
       const saved = result.data
       setBoard((current) => current && { ...current, tasks: current.tasks.map((item) => item.id === saved.id ? saved : item) })
       window.dispatchEvent(new Event('agile-task-board-updated'))
-      if (action.kind === 'claim') show(null)
+            if (action.kind === 'claim') {
+        setClaimed(saved)
+        show(null)
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to update this task.')
       setRetry((value) => value + 1)
@@ -126,6 +130,16 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
           {sprint && <span className="st-sprint">{sprint}</span>}
         </div>
         {error && <p className="inline-error" role="alert">{error}</p>}
+                {claimed && (
+          <div className="st-toast" role="status">
+            <Check aria-hidden="true" />
+            <div>
+              <strong>Task claimed</strong>
+              <p>{claimed.key} is now in My tasks.</p>
+            </div>
+            <button type="button" aria-label="Dismiss" onClick={() => setClaimed(null)}><X aria-hidden="true" /></button>
+          </div>
+        )}
         {openId && !available.some((task) => task.id === openId) && (
           <p role="status">This task is unavailable. <button type="button" onClick={() => show(null)}>Dismiss</button></p>
         )}
@@ -135,8 +149,8 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
               <h3>{group.title} <span className="st-count">{group.items.length}</span></h3>
               <div className="st-table">
                 <div className="st-columns"><span>Key</span><span>Task</span><span>Status</span></div>
-                {group.items.map((task) => (
-                  <button type="button" key={task.id} disabled={!!pending} className={task.id === openId ? 'st-row selected' : 'st-row'} onClick={() => show(task.id)}>
+                                {[...group.items].sort((a, b) => Number(b.id === claimed?.id) - Number(a.id === claimed?.id)).map((task) => (
+                  <button type="button" key={task.id} disabled={!!pending} className={`st-row${task.id === openId ? ' selected' : ''}${task.id === claimed?.id ? ' claimed' : ''}`} onClick={() => show(task.id)}>
                     <b>{task.key}</b><span className="st-title">{task.title}</span>{badge(task.status)}
                   </button>
                 ))}
