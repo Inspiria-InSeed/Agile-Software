@@ -11,6 +11,8 @@ import SearchInput from '../../components/common/SearchInput'
 import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
 import { workspaceLabels } from '../../config/workspaceLabels'
 import './MoveTaskModal.css'
+import { BacklogTable, NoActiveSprint } from './LeaderBacklog'
+import { showLeaderBacklog } from './leaderBacklogModel'
 import type { AssigneeOption, ProjectMetadata, Sprint, TaskItem } from '../../types'
 
 type TaskScope = 'all' | 'sprint' | 'backlog' | 'planned'
@@ -260,7 +262,7 @@ function TaskTable({ tasks, assignees, selectedId, onOpen }: {
   )
 }
 
-export default function Tasks({ project, teamName, canManage }: { canManage: boolean; project: ProjectMetadata; teamName?: string }) {
+export default function Tasks({ project, teamName, canManage, leader = false }: { leader?: boolean; canManage: boolean; project: ProjectMetadata; teamName?: string }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const projectParams = { project: project.id }
   const actor = getSession()?.user.id
@@ -426,6 +428,8 @@ export default function Tasks({ project, teamName, canManage }: { canManage: boo
       .map((sprint) => ({ id: sprint.id, label: sprint.name, hint: sprint.status === SPRINT_STATUS_LABELS.planned ? 'Next planned sprint' : 'Current sprint' })),
   ]
 
+  const leaderBacklog = showLeaderBacklog({ leader, loading, failed: !!error, taskCount: tasks.length, hasOpenSprint: !!(activeSprint || plannedSprint) })
+
   return (
     <SectionErrorBoundary section="Tasks feature">
       <div className="task-management-page">
@@ -437,6 +441,8 @@ export default function Tasks({ project, teamName, canManage }: { canManage: boo
               {taskSprint ? `${taskSprint.name} · ${taskSprint.status}` : 'Project backlog'}
             </span>
           </header>
+        ) : leaderBacklog ? (
+          <NoActiveSprint canCreate={canManage} onCreate={() => setCreatingSprint(true)} />
         ) : (
           <section className="panel-card sprint-summary-card">
             <div className="sprint-summary-top">
@@ -475,7 +481,7 @@ export default function Tasks({ project, teamName, canManage }: { canManage: boo
 
         {error && <p className="inline-error" role="alert">{error}</p>}
         <div className={selectedTask ? 'task-workspace has-selection' : 'task-workspace'}>
-          <section className="panel-card task-list-card">
+          {leaderBacklog ? <BacklogTable tasks={tasks} people={assignees} selectedId={selectedTask?.id} onOpen={openTask} /> : <section className="panel-card task-list-card">
             {/* Planned sprint checkboxes select task IDs; the API applies those assignments only after confirmation. */}
             {showPlanning && plannedSprint ? <>
               <div className="planned-backlog-summary"><div><strong>{plannedSprint.name} backlog</strong>{canManage && <p>Checked tasks go into this sprint. Use Move task to remove an existing task.</p>}</div><strong>{selectedTaskIds.length} selected</strong></div>
@@ -512,7 +518,7 @@ export default function Tasks({ project, teamName, canManage }: { canManage: boo
                 <TaskTable selectedId={selectedTask?.id} tasks={filteredTasks} assignees={assignees} onOpen={openTask} />
               )}
             </>}
-          </section>
+          </section>}
           {selectedTask && (
             <TaskDetailsPanel
               task={selectedTask}

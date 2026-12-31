@@ -212,7 +212,7 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
         </>}
     {tab === 'Tasks' && (student
       ? <StudentTasks projectId={record.id} user={user} query={query} archived={Boolean(record.archivedAt)}/>
-      : <Tasks project={context.project} teamName={live.team?.name} canManage={leader && !record.archivedAt}/>)}
+      : <Tasks project={context.project} teamName={live.team?.name} leader={leader} canManage={leader && !record.archivedAt}/>)}
     {tab === 'User stories' && !student && <UserStories project={context.project} leader={leader} archived={Boolean(record.archivedAt)}/>}
     {tab === 'Teams' && (user.role === 'Teacher'
       ? <WorkspaceTeams project={record} onChange={reload}/>
