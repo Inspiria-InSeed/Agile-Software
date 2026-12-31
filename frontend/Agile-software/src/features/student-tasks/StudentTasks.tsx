@@ -6,6 +6,7 @@ import { calendarDate } from '../../utils/sprintDates'
 import type { TaskItem, TaskStatus, WorkspaceUser } from '../../types'
 import Modal from '../../components/common/Modal'
 import { api, initial, label as statusText } from '../../api/workspace'
+import { confirmProgress } from '../tasks/confirmProgress'
 import { groupTasks } from './claimTaskModel'
 import './StudentTasks.css'
 
@@ -97,7 +98,8 @@ export default function StudentTasks({ projectId, projectTitle, user, query, arc
   const cancelClaim = useCallback(() => show(null), [show])
 
   async function save(task: TaskItem, action: StudentTaskAction) {
-    if (saving.current) return
+    if (saving.current || archived || task.status === TASK_STATUS_LABELS.complete) return
+    if (action.kind === 'status' && (task.assigneeId !== myId || !confirmProgress(action.status))) return
     saving.current = true
     const version = ++requestVersion.current
     setPending(action.kind === 'claim' ? 'Claiming task…' : 'Saving status…')
@@ -248,7 +250,8 @@ export default function StudentTasks({ projectId, projectTitle, user, query, arc
           <TaskInfo task={detail} />
           {pending && <span role="status">{pending}</span>}
 
-          {!archived && detail.assigneeId === myId && (
+          {detail.status === TASK_STATUS_LABELS.complete && <small>Done · This task is read-only.</small>}
+          {!archived && detail.status !== TASK_STATUS_LABELS.complete && detail.assigneeId === myId && (
             <div className="st-drop">
               <button type="button" aria-label={'Update status, currently ' + label(detail.status)} disabled={!!pending} aria-expanded={menu} onClick={() => setMenuId(menu ? null : detail.id)}>{label(detail.status)}<ChevronDown /></button>
               {menu && (

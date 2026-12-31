@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUpRight, BookOpen, CircleCheck, FileText, Folder, Timer, Users, X } from 'lucide-react'
 import { recent, type Update } from '../../api/projectHistory'
+import { useResource } from '../../components/common/useResource'
+import RequestState from '../../components/common/RequestState'
 import './WorkUpdates.css'
 
 const icons = { Project: Folder, Team: Users, Story: BookOpen, Task: CircleCheck, Sprint: Timer, Document: FileText }
@@ -14,7 +16,9 @@ function UpdateIcon({ category }: Pick<Update, 'category'>) {
   return <span className="work-icon" data-kind={category} aria-hidden="true"><Icon size={16} /></span>
 }
 
-function HistoryDialog({ entries, project, close }: { entries: Update[]; project: string; close: () => void }) {
+function HistoryDialog({ loadHistory, project, close }: { loadHistory: () => Promise<Update[]>; project: string; close: () => void }) {
+  const history = useResource(loadHistory)
+  const entries = history.data ?? []
   const dialog = useRef<HTMLDialogElement>(null)
   const tree = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -42,7 +46,7 @@ function HistoryDialog({ entries, project, close }: { entries: Update[]; project
         <header>
           <div>
             <h2 id="work-heading">Work history</h2>
-            <p>{project} · {entries.length} {entries.length === 1 ? 'update' : 'updates'} · Oldest first</p>
+            <p>{project} · {history.data && entries.length + ' updates · '}Oldest first</p>
           </div>
           <button type="button" className="work-jump" onClick={() => {
             if (tree.current) tree.current.scrollTop = tree.current.scrollHeight
@@ -50,7 +54,7 @@ function HistoryDialog({ entries, project, close }: { entries: Update[]; project
           <button type="button" className="work-action" aria-label="Close work history" onClick={close}><X size={19} /></button>
         </header>
         <div className="work-tree" ref={tree} tabIndex={0} role="region" aria-label="Project timeline">
-          <p>Visible records and recent activity. Some older changes may be unavailable.</p>
+          <RequestState {...history} retry={history.reload} />
           {Array.from(groups, ([date, items]) => (
             <section key={date}>
               <h3>{date}</h3>
@@ -76,7 +80,7 @@ function HistoryDialog({ entries, project, close }: { entries: Update[]; project
   )
 }
 
-export default function WorkUpdates({ project, entries }: { project: string; entries: Update[] }) {
+export default function WorkUpdates({ project, entries, loadHistory }: { project: string; entries: Update[]; loadHistory: () => Promise<Update[]> }) {
   const [open, setOpen] = useState(false)
   const preview = recent(entries)
   return (
@@ -84,7 +88,7 @@ export default function WorkUpdates({ project, entries }: { project: string; ent
       <div className="panel-heading">
         <div>
           <h2>Recent work updates</h2>
-          <p className="muted">{entries ? `Latest ${preview.length} of ${entries.length}` : 'Loading history…'}</p>
+          <p className="muted">{entries ? `Latest ${preview.length}` : 'Loading history…'}</p>
         </div>
         <button type="button" className="work-action" title="View all work updates" aria-label="View all work updates"
           aria-haspopup="dialog" disabled={!entries?.length} onClick={() => setOpen(true)}>
@@ -105,7 +109,7 @@ export default function WorkUpdates({ project, entries }: { project: string; ent
           )
         })}
       </ol>
-      {open && entries && <HistoryDialog entries={entries} project={project} close={() => setOpen(false)} />}
+      {open && entries && <HistoryDialog loadHistory={loadHistory} project={project} close={() => setOpen(false)} />}
     </section>
   )
 }

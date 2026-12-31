@@ -17,3 +17,14 @@ export function backlogRows<T extends { sprintId: string | null; assigneeId: str
   }
   })
 }
+
+// Completed tasks remain visible. No leader action can reopen or move them.
+export function leaderTaskActions(canManage: boolean, actor: string | undefined,
+  assigneeId: string | null | undefined, locked: boolean) {
+  const editable = canManage && !!actor && !locked
+  return {
+    editable,
+    canMove: editable,
+    canUpdateStatus: editable && actor === assigneeId,
+  }
+}

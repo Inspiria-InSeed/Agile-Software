@@ -231,6 +231,7 @@ export class IssuesService {
 
     return this.prisma.$transaction(async (tx) => {
       const key = await this.checkTaskTeam(tx, actorId, projectId, 'LEADER', to);
+      if (dto.expectedStatus === 'DONE') throw new ConflictException('Completed tasks are read-only.');
       // A teammate may have claimed the task or started work since the dialog opened.
       const { count } = await tx.issue.updateMany({
         where: {
@@ -239,7 +240,7 @@ export class IssuesService {
           type: 'TASK',
           archivedAt: null,
           assigneeId: from,
-          ...(dto.expectedStatus ? { status: dto.expectedStatus } : {}),
+          status: dto.expectedStatus ?? { not: 'DONE' },
         },
         data: { assigneeId: to },
       });
@@ -316,14 +317,15 @@ export class IssuesService {
     return this.prisma.$transaction(async (tx) => {
       const key = await this.checkTaskTeam(tx, actorId, projectId, 'LEADER');
       const where = { id: taskId, projectId, type: 'TASK', archivedAt: null };
-      const task = await tx.issue.findFirst({ where, select: { priority: true, id: true } });
+      const task = await tx.issue.findFirst({ where, select: { priority: true, status: true, id: true } });
       if (!task) throw new NotFoundException('Task not found');
+      if (task.status === 'DONE') throw new ConflictException('Completed tasks are read-only.');
       if (dto.expectedPriority && task.priority !== dto.expectedPriority) {
         throw new ConflictException('Priority changed. Check the refreshed task.');
       }
       if (task.priority !== dto.priority) {
         const changed = await tx.issue.updateMany({
-          where: { ...where, priority: task.priority },
+          where: { ...where, priority: task.priority, status: { not: 'DONE' } },
           data: { priority: dto.priority },
         });
         if (!changed.count)
@@ -360,6 +362,7 @@ export class IssuesService {
           throw new ForbiddenException('Only the current assignee can change task progress.');
         }
         if (task.status === dto.status) return taskView(task, key);
+        if (task.status === 'DONE') throw new ConflictException('Completed tasks are read-only.');
 
         // A former assignee must not change progress after a concurrent handoff.
         const { count } = await tx.issue.updateMany({

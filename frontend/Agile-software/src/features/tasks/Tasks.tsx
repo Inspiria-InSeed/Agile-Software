@@ -2,7 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, CalendarDays, CircleDot, Info, UserRound } from 'lucide-react'
-import { createSprint, getTaskBoard, SPRINT_STATUS_LABELS, startSprint, TASK_STATUS_LABELS, moveTaskTo, saveStudentTask, isAvailableTask, type StudentTaskAction } from '../../api/tasksApi'
+import { api, label, priorities, type Person, type Priority } from '../../api/workspace'
+import { AssignmentDialog, CompleteSprintDialog } from './LeaderDialogs'
+import { confirmProgress } from './confirmProgress'
+import { assignTask, createSprint, getTaskBoard, SPRINT_STATUS_LABELS, startSprint, TASK_STATUS_LABELS, moveTaskTo, saveStudentTask, isAvailableTask, type StudentTaskAction } from '../../api/tasksApi'
 import { sprintDates } from '../../utils/sprintDates'
 import { getSession } from '../../api/auth'
 import { getStories } from '../../api/storiesApi'
@@ -12,7 +15,8 @@ import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
 import { workspaceLabels } from '../../config/workspaceLabels'
 import './MoveTaskModal.css'
 import { BacklogTable, NoActiveSprint } from './LeaderBacklog'
-import { showLeaderBacklog } from './leaderBacklogModel'
+import PriorityCell from './PriorityCell'
+import { leaderTaskActions, showLeaderBacklog } from './leaderBacklogModel'
 import type { AssigneeOption, ProjectMetadata, Sprint, TaskItem } from '../../types'
 
 type TaskScope = 'all' | 'sprint' | 'backlog' | 'planned'
@@ -29,7 +33,7 @@ function statusLabel(status: TaskItem['status']) {
   return status === TASK_STATUS_LABELS.complete ? 'Done' : status
 }
 
-function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onMove, children }: {
+function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onMove, onPriority, children }: {
   task: TaskItem
   assignees: AssigneeOption[]
   sprint: Sprint | null
@@ -37,6 +41,7 @@ function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onMove, chi
   onClose: () => void
   children: React.ReactNode
   onMove?: () => void
+  onPriority?: (priority: Priority) => void
 }) {
   const assignee = assignees.find((item) => item.id === task.assigneeId)
   const panel = useRef<HTMLElement>(null)
@@ -73,6 +78,13 @@ function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onMove, chi
                 <span className="avatar avatar-small">{initials(assignee.name)}</span>{assignee.name}
               </span> : 'Unassigned'}</dd>
             </div>
+            <div><dt>Priority</dt><dd>
+              {onPriority && task.priority ? <select className="text-input" aria-label="Task priority" value={task.priority}
+                onChange={(e) => onPriority(e.target.value as Priority)}>
+                {priorities.map((value) => <option key={value} value={value}>{label(value)}</option>)}
+              </select> : label(task.priority ?? 'Unknown')}
+            </dd></div>
+            {task.dueDate && <div><dt>Due date</dt><dd>{task.dueDate}</dd></div>}
             <div><dt>Sprint</dt><dd>{sprint?.name ?? 'Project backlog'}</dd></div>
             <div>
               <dt>User story</dt>
@@ -81,6 +93,7 @@ function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onMove, chi
               ) : 'Not linked'}</dd>
             </div>
           </dl>
+          {task.status === TASK_STATUS_LABELS.complete && <small className="muted">Done · This task is read-only.</small>}
           <div className="task-detail-actions">
             {children}
             {onMove && <button type="button" className="button button-secondary task-move-action" onClick={onMove}><ArrowRight size={14} />Move task</button>}
@@ -91,7 +104,8 @@ function TaskDetailsPanel({ task, assignees, sprint, story, onClose, onMove, chi
   )
 }
 
-function CreateSprintModal({ project, onClose, onSave }: {
+function SprintModal({ project, sprint, onClose, onSave }: {
+  sprint?: Sprint
   project: ProjectMetadata
   onClose: () => void
   onSave: (sprint: { name: string; goal: string; startsAt: string; endsAt: string }) => Promise<void>
@@ -100,10 +114,10 @@ function CreateSprintModal({ project, onClose, onSave }: {
   const endDate = new Date(today)
   endDate.setDate(endDate.getDate() + 14)
   const toInputDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-  const [name, setName] = useState('')
-  const [goal, setGoal] = useState('')
-  const [startsAt, setStartsAt] = useState(toInputDate(today))
-  const [endsAt, setEndsAt] = useState(toInputDate(endDate))
+  const [name, setName] = useState(sprint?.name ?? '')
+  const [goal, setGoal] = useState(sprint?.goal ?? '')
+  const [startsAt, setStartsAt] = useState(sprint?.startsAt ?? toInputDate(today))
+  const [endsAt, setEndsAt] = useState(sprint?.endsAt ?? toInputDate(endDate))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -122,17 +136,17 @@ function CreateSprintModal({ project, onClose, onSave }: {
   }
 
   return (
-    <SectionErrorBoundary section="Create sprint dialog">
+    <SectionErrorBoundary section="Sprint dialog">
       {/* The form captures configurable sprint metadata; the API validates dates and generates its sequence number. */}
-      <Modal busy={busy} title="Create sprint" subtitle={`${project.title} · project team`} onClose={onClose} labelledBy="tasks-create-sprint-title">
+      <Modal busy={busy} title={sprint ? 'Edit sprint' : 'Create sprint'} subtitle={`${project.title} · project team`} onClose={onClose} labelledBy="tasks-create-sprint-title">
         <form className="modal-body" onSubmit={(event) => void submit(event)}>
           <label className="field-label" htmlFor="tasks-sprint-name">Sprint name <span className="required-mark">*</span></label>
-          <input id="tasks-sprint-name" className="text-input" value={name} onChange={(event) => setName(event.target.value)} required maxLength={80} />
+          <input id="tasks-sprint-name" className="text-input" value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} />
           <label className="field-label" htmlFor="tasks-sprint-goal">Sprint goal</label>
-          <textarea id="tasks-sprint-goal" className="text-input task-description-input" value={goal} onChange={(event) => setGoal(event.target.value)} rows={3} />
-          <div className="sprint-date-fields"><label className="field-label" htmlFor="tasks-sprint-start">Start date<input id="tasks-sprint-start" className="text-input" type="date" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} required /></label><label className="field-label" htmlFor="tasks-sprint-end">End date<input id="tasks-sprint-end" className="text-input" type="date" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} required /></label></div>
+          <textarea id="tasks-sprint-goal" className="text-input task-description-input" value={goal} onChange={(event) => setGoal(event.target.value)} rows={3} maxLength={1000} />
+          <div className="sprint-date-fields"><label className="field-label" htmlFor="tasks-sprint-start">Start date<input id="tasks-sprint-start" className="text-input" type="date" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} required={!sprint || !!sprint.startsAt} /></label><label className="field-label" htmlFor="tasks-sprint-end">End date<input id="tasks-sprint-end" className="text-input" type="date" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} min={startsAt} required={!sprint || !!sprint.endsAt} /></label></div>
           {error && <p className="inline-error" role="alert">{error}</p>}
-          <footer className="modal-footer"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !name.trim()}>{busy ? 'Creating...' : 'Create sprint'}</button></footer>
+          <footer className="modal-footer"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !name.trim()}>{busy ? 'Saving…' : sprint ? 'Save changes' : 'Create sprint'}</button></footer>
         </form>
       </Modal>
     </SectionErrorBoundary>
@@ -240,7 +254,7 @@ function TaskTable({ tasks, assignees, selectedId, onOpen }: {
     <SectionErrorBoundary section="Tasks table">
       <div className="table-scroll" role="region" aria-label="Tasks" tabIndex={0}>
         <table className="data-table task-data-table">
-          <thead><tr><th>Key</th><th>Task</th>{!selectedId && <th>Assignee</th>}<th>Status</th><th>Sprint</th></tr></thead>
+          <thead><tr><th>Key</th><th>Task</th>{!selectedId && <th>Assignee</th>}<th>Status</th><th>Priority</th><th>Sprint</th></tr></thead>
           <tbody>
             {tasks.map((task) => {
               const assignee = task.assigneeId ? assigneeById.get(task.assigneeId) : undefined
@@ -250,6 +264,7 @@ function TaskTable({ tasks, assignees, selectedId, onOpen }: {
                   <td data-label="Task"><button type="button" className="task-title-button" onClick={() => onOpen(task)}><strong>{task.title}</strong>{!selectedId && <small>{task.description}</small>}</button></td>
                   {!selectedId && <td data-label="Assignee">{assignee ? <span className="task-assignee"><span className="avatar avatar-small">{initials(assignee.name)}</span><span>{assignee.name}</span></span> : <span className="task-unassigned"><UserRound size={14} />Unassigned</span>}</td>}
                   <td data-label="Status"><span className={`task-status-pill ${statusClass(task.status)}`}>{statusLabel(task.status)}</span></td>
+                  <PriorityCell priority={task.priority} />
                   <td data-label="Sprint">{task.sprintName ?? 'Backlog'}</td>
                 </tr>
               )
@@ -262,11 +277,12 @@ function TaskTable({ tasks, assignees, selectedId, onOpen }: {
   )
 }
 
-export default function Tasks({ project, teamName, canManage, leader = false }: { leader?: boolean; canManage: boolean; project: ProjectMetadata; teamName?: string }) {
+export default function Tasks({ project, teamName, canManage, members, leader = false }: { members: Person[]; leader?: boolean; canManage: boolean; project: ProjectMetadata; teamName?: string }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const projectParams = { project: project.id }
   const actor = getSession()?.user.id
   const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<{ id: string; text: string } | null>(null)
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [sprints, setSprints] = useState<Sprint[]>([])
   const [assignees, setAssignees] = useState<AssigneeOption[]>([])
@@ -276,9 +292,13 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
   const [query, setQuery] = useState('')
   const [assigneeFilter, setAssigneeFilter] = useState('all')
   const [movingTask, setMovingTask] = useState<TaskItem | null>(null)
-  const [creatingSprint, setCreatingSprint] = useState(false)
+  const [sprintEditor, setSprintEditor] = useState<Sprint | 'new' | null>(null)
+  const [assigning, setAssigning] = useState(false)
+  const [completing, setCompleting] = useState(false)
+  const [planId, setPlanId] = useState('')
   const [startingSprint, setStartingSprint] = useState(false)
-  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([])
+  // Keep unsaved backlog choices separate from tasks already allocated on the server.
+  const [choices, setChoices] = useState<Record<string, string[]>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const selectedTask = tasks.find((task) => task.id === searchParams.get('task')) ?? null
@@ -296,11 +316,6 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
     setSprints(result.data.sprints)
     window.dispatchEvent(new CustomEvent('agile-task-board-updated'))
     setAssignees(result.data.assignees)
-    const planned = result.data.sprints.find((sprint) => sprint.status === SPRINT_STATUS_LABELS.planned)
-    if (planned) {
-      const plannedTasks = result.data.tasks.filter((task) => task.sprintId === planned.id)
-      setSelectedTaskIds((plannedTasks.length ? plannedTasks : result.data.tasks.filter((task) => task.sprintId === null && task.status !== TASK_STATUS_LABELS.complete)).map((task) => task.id))
-    }
   }, [project.id])
 
   useEffect(() => {
@@ -316,19 +331,15 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
       setSprints(result.data.sprints)
       setAssignees(result.data.assignees)
       if (storyResult.data) setStories(storyResult.data.map(({ id, key, title }) => ({ id, key, title })))
-      const planned = result.data.sprints.find((sprint) => sprint.status === SPRINT_STATUS_LABELS.planned)
-      if (planned) {
-        const plannedTasks = result.data.tasks.filter((task) => task.sprintId === planned.id)
-        setSelectedTaskIds((plannedTasks.length ? plannedTasks : result.data.tasks.filter((task) => task.sprintId === null && task.status !== TASK_STATUS_LABELS.complete)).map((task) => task.id))
-      }
     })
     return () => { active = false }
   }, [project.id])
 
   const activeSprint = sprints.find((sprint) => sprint.status === SPRINT_STATUS_LABELS.active) ?? null
-  const plannedSprint = sprints.find((sprint) => sprint.status === SPRINT_STATUS_LABELS.planned) ?? null
+  const plans = sprints.filter((sprint) => sprint.status === SPRINT_STATUS_LABELS.planned)
+  const plannedSprint = plans.find((plan) => plan.id === planId) ?? plans[0] ?? null
   // Links from the dashboard can point to a task outside the current sprint.
-  let scope: TaskScope = requestedScope === 'sprint' && !activeSprint ? 'all' : requestedScope
+  let scope: TaskScope = ((requestedScope === 'sprint' && !activeSprint) || (requestedScope === 'planned' && !plannedSprint)) ? 'all' : requestedScope
   if (selectedTask && scope !== 'planned' && scope !== 'all') {
     if (selectedTask.sprintId === null) scope = 'backlog'
     else if (selectedTask.sprintId === plannedSprint?.id) scope = 'planned'
@@ -340,8 +351,8 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
   const backlogTasks = tasks.filter((task) => task.sprintId === null)
   const visibleScope = scope === 'all' ? tasks : scope === 'sprint' && activeSprint ? sprintTasks : backlogTasks
   const todoCount = sprintTasks.filter((task) => task.status === TASK_STATUS_LABELS.todo).length
-  const inProgressCount = sprintTasks.filter((task) => task.status === TASK_STATUS_LABELS.inProgress).length
   const completionCount = sprintTasks.filter((task) => task.status === TASK_STATUS_LABELS.complete).length
+  const inProgressCount = sprintTasks.length - todoCount - completionCount
   const progress = sprintTasks.length ? Math.min(100, Math.max(0, Math.round(completionCount / sprintTasks.length * 100))) : 0
   const usedAssigneeIds = new Set(tasks.flatMap((task) => task.assigneeId ? [task.assigneeId] : []))
   const visibleAssignees = assignees.filter((assignee) => usedAssigneeIds.has(assignee.id))
@@ -355,30 +366,67 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
     })
   }, [assigneeFilter, query, visibleScope])
   const planningTasks = tasks.filter((task) => (task.status !== TASK_STATUS_LABELS.complete && task.sprintId === null && canManage) || task.sprintId === plannedSprint?.id)
+  const selectedTaskIds = plannedSprint ? planningTasks.filter((task) =>
+    task.sprintId === plannedSprint.id || choices[plannedSprint.id]?.includes(task.id)).map((task) => task.id) : []
   const filteredPlanningTasks = planningTasks.filter((task) => `${task.key} ${task.title} ${task.description}`.toLowerCase().includes(query.trim().toLowerCase()))
 
   function openTask(task: TaskItem) {
+    setNotice(null)
     lastTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setSearchParams({ ...projectParams, tab: 'tasks', task: task.id }, { replace: !!selectedTask })
   }
 
   function closeTaskDetails() {
+    setNotice(null)
     setScope(scope)
     setSearchParams({ ...projectParams, tab: 'tasks' }, { replace: true })
     requestAnimationFrame(() => lastTrigger.current?.focus())
   }
 
   function switchScope(next: TaskScope) {
+    setNotice(null)
     if (selectedTask) setSearchParams({ ...projectParams, tab: 'tasks' }, { replace: true })
     setScope(next)
   }
 
+  async function manage(action: () => Promise<unknown>) {
+    if (!canManage || saving || loading) return
+    setNotice(null)
+    setSaving(true)
+    let message = ''
+    try {
+      await action()
+    } catch (reason) {
+      message = reason instanceof Error ? reason.message : 'Unable to save changes.'
+    } finally {
+      setAssigning(false)
+      setCompleting(false)
+      await reload(message)
+      setSaving(false)
+    }
+  }
+
   async function progressTask(task: TaskItem, action: StudentTaskAction) {
-    if (!actor || !canManage || saving) return
+    if (!actor || !canManage || saving || loading || task.status === TASK_STATUS_LABELS.complete) return
+    if (action.kind === 'status' && (actor !== task.assigneeId || !confirmProgress(action.status))) return
+    setError('')
+    setNotice({ id: task.id, text: 'Saving…' })
     setSaving(true)
     try {
       const result = await saveStudentTask(project.id, task.id, actor, action)
-      await reload(result.error ?? '')
+      const saved = result.data
+      if (result.error || !saved || saved.id !== task.id || saved.projectId !== project.id ||
+          (action.kind === 'status' && saved.status !== action.status)) {
+        const message = result.error || 'Could not confirm the update. Check the refreshed task.'
+        setNotice({ id: task.id, text: message })
+        await reload(message)
+        return
+      }
+      // Use the confirmed response immediately. A separate board request may be stale or fail.
+      setTasks((rows) => rows.map((row) => row.id === saved.id ? saved : row))
+      setNotice({ id: task.id, text: saved.key + ' · ' + statusLabel(saved.status) + ' saved' })
+      window.dispatchEvent(new CustomEvent('agile-task-board-updated'))
+      if (action.kind === 'claim') await reload()
     } finally {
       setSaving(false)
     }
@@ -394,12 +442,24 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
   }
 
   async function saveSprint(input: { name: string; goal: string; startsAt: string; endsAt: string }) {
+    if (sprintEditor && sprintEditor !== 'new') {
+      const changes = {
+        ...(input.name !== sprintEditor.name && { name: input.name }),
+        ...(input.goal !== sprintEditor.goal && { goal: input.goal }),
+        ...(input.startsAt !== sprintEditor.startsAt && { plannedStartDate: input.startsAt }),
+        ...(input.endsAt !== sprintEditor.endsAt && { plannedEndDate: input.endsAt }),
+      }
+      if (Object.keys(changes).length) {
+        await api.updateSprint(project.id, sprintEditor.id, changes)
+        await reload()
+      }
+      return
+    }
     const result = await createSprint(project.id, input)
     if (result.error || !result.data) throw new Error(result.error ?? 'Unable to create the sprint.')
-    const initialSelection = tasks.filter((task) => task.sprintId === null && task.status !== TASK_STATUS_LABELS.complete).map((task) => task.id)
-    setSelectedTaskIds(initialSelection)
+    setPlanId(result.data.id)
     await reload()
-    setScope('planned')
+    switchScope('planned')
   }
 
   async function beginSprint() {
@@ -414,9 +474,12 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
   }
 
   function togglePlannedTask(taskId: string) {
-    setSelectedTaskIds((current) => current.includes(taskId)
-      ? current.filter((id) => id !== taskId)
-      : [...current, taskId])
+    if (!plannedSprint) return
+    const plan = plannedSprint.id
+    setChoices((previous) => {
+      const ids = previous[plan] ?? []
+      return { ...previous, [plan]: ids.includes(taskId) ? ids.filter((id) => id !== taskId) : [...ids, taskId] }
+    })
   }
 
   const selectedSprintLabel = activeSprint && `${activeSprint.name} (${sprintTasks.length})`
@@ -428,7 +491,11 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
       .map((sprint) => ({ id: sprint.id, label: sprint.name, hint: sprint.status === SPRINT_STATUS_LABELS.planned ? 'Next planned sprint' : 'Current sprint' })),
   ]
 
-  const leaderBacklog = showLeaderBacklog({ leader, loading, failed: !!error, taskCount: tasks.length, hasOpenSprint: !!(activeSprint || plannedSprint) })
+  const { editable, canMove, canUpdateStatus } = leaderTaskActions(
+    canManage && !saving && !loading, actor, selectedTask?.assigneeId,
+    selectedTask?.status === TASK_STATUS_LABELS.complete || taskSprint?.status === 'Completed',
+  )
+  const leaderBacklog = !tasks.some((task) => task.sprintId) && showLeaderBacklog({ leader, loading, failed: !!error, taskCount: tasks.length, hasOpenSprint: !!(activeSprint || plannedSprint) })
 
   return (
     <SectionErrorBoundary section="Tasks feature">
@@ -442,7 +509,7 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
             </span>
           </header>
         ) : leaderBacklog ? (
-          <NoActiveSprint canCreate={canManage} onCreate={() => setCreatingSprint(true)} />
+          <NoActiveSprint canCreate={canManage} onCreate={() => setSprintEditor('new')} />
         ) : (
           <section className="panel-card sprint-summary-card">
             <div className="sprint-summary-top">
@@ -452,10 +519,18 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
               </div>
               <div className="sprint-summary-actions">
                 {displayedSprint && <span className={`sprint-state-badge${displayedSprint.status === SPRINT_STATUS_LABELS.active ? ' active' : ''}`}>{displayedSprint.status}</span>}
+                {showPlanning && plans.length > 1 && <select aria-label="Planned sprint" className="text-input"
+                  value={plannedSprint.id} onChange={(e) => { setPlanId(e.target.value); switchScope('planned') }}>
+                  {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+                </select>}
+                {canManage && displayedSprint && <button type="button" className="button button-secondary" disabled={loading || saving}
+                  onClick={() => setSprintEditor(displayedSprint)}>Edit sprint</button>}
+                {canManage && activeSprint && !showPlanning && <button type="button" className="button button-secondary"
+                  disabled={loading || saving} onClick={() => setCompleting(true)}>Complete sprint</button>}
                 {showPlanning && <button type="button" className="button button-secondary" onClick={() => switchScope('all')}>All tasks</button>}
-                {canManage && showPlanning && <button type="button" className="button button-primary" disabled={loading || completionCount < sprintTasks.length} onClick={() => setStartingSprint(true)}>Start sprint</button>}
+                {canManage && showPlanning && <button type="button" className="button button-primary" disabled={saving || loading || completionCount < sprintTasks.length} onClick={() => setStartingSprint(true)}>Start sprint</button>}
                 {!showPlanning && plannedSprint && <button type="button" className="button button-secondary" onClick={() => switchScope('planned')}>{canManage ? 'Plan' : 'View'} {plannedSprint.name}</button>}
-                {canManage && !plannedSprint && !loading && <button type="button" className="button button-primary" onClick={() => setCreatingSprint(true)}>Create sprint</button>}
+                {canManage && !loading && !saving && <button type="button" className="button button-primary" onClick={() => setSprintEditor('new')}>Create sprint</button>}
               </div>
             </div>
             {displayedSprint ? (
@@ -473,7 +548,7 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
                     <span className="task-status-pill task-status-complete">{completionCount} done</span>
                   </div>
                 </>}
-                {displayedSprint.status === SPRINT_STATUS_LABELS.planned && activeSprint && <p className="muted sprint-empty-copy">Finish all tasks in {activeSprint.name}. Starting the next sprint closes the current one.</p>}
+                {displayedSprint.status === SPRINT_STATUS_LABELS.planned && activeSprint && <p className="muted sprint-empty-copy">Go to All tasks to complete {activeSprint.name} and move unfinished work. If all tasks are done, starting this sprint closes {activeSprint.name}.</p>}
               </>
             ) : <p className="muted sprint-empty-copy">No active or planned sprint.</p>}
           </section>
@@ -488,10 +563,10 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
               <div className="table-toolbar task-toolbar"><SearchInput id="tasks-planning-search" value={query} onChange={setQuery} placeholder={workspaceLabels.tasksSearch} /></div>
               {loading ? <p className="empty-state" role="status">Loading tasks...</p> : <div className="table-scroll" role="region" aria-label="Sprint planning backlog" tabIndex={0}>
                 <table className="data-table task-data-table planning-task-table">
-                  <thead><tr><th><span className="sr-only">Select</span></th><th>Key</th><th>Task</th><th>Assignee</th></tr></thead>
+                  <thead><tr><th><span className="sr-only">Select</span></th><th>Key</th><th>Task</th><th>Assignee</th><th>Priority</th><th>Status</th></tr></thead>
                   <tbody>{filteredPlanningTasks.map((task) => {
                     const assignee = assignees.find((item) => item.id === task.assigneeId)
-                    return <tr key={task.id} aria-current={task.id === selectedTask?.id ? "true" : undefined}><td data-label="Select"><input type="checkbox" aria-label={`Add ${task.key} to ${plannedSprint.name}`} disabled={!canManage || !!task.sprintId} checked={selectedTaskIds.includes(task.id)} onChange={() => togglePlannedTask(task.id)} /></td><td data-label="Key"><button type="button" className="task-key-button" onClick={() => openTask(task)}>{task.key}</button></td><td data-label="Task"><button type="button" className="task-title-button" onClick={() => openTask(task)}><strong>{task.title}</strong>{!selectedTask && <small>{task.description}</small>}</button></td><td data-label="Assignee">{assignee?.name ?? <span className="task-unassigned"><UserRound size={14} />Unassigned</span>}</td></tr>
+                    return <tr key={task.id} aria-current={task.id === selectedTask?.id ? "true" : undefined}><td data-label="Select"><input type="checkbox" aria-label={`Add ${task.key} to ${plannedSprint.name}`} disabled={!canManage || !!task.sprintId} checked={selectedTaskIds.includes(task.id)} onChange={() => togglePlannedTask(task.id)} /></td><td data-label="Key"><button type="button" className="task-key-button" onClick={() => openTask(task)}>{task.key}</button></td><td data-label="Task"><button type="button" className="task-title-button" onClick={() => openTask(task)}><strong>{task.title}</strong>{!selectedTask && <small>{task.description}</small>}</button></td><td data-label="Assignee">{assignee?.name ?? <span className="task-unassigned"><UserRound size={14} />Unassigned</span>}</td><PriorityCell priority={task.priority} /><td data-label="Status">{statusLabel(task.status)}</td></tr>
                   })}</tbody>
                 </table>
                 {!filteredPlanningTasks.length && <p className="empty-state roomy">No backlog tasks are available to plan.</p>}
@@ -526,18 +601,35 @@ export default function Tasks({ project, teamName, canManage, leader = false }: 
               sprint={taskSprint}
               story={taskStory}
               onClose={closeTaskDetails}
-              onMove={canManage && taskSprint?.status !== 'Completed' && !saving ? () => setMovingTask(selectedTask) : undefined}
+              onPriority={editable && selectedTask.priority ? (priority) => {
+                const previous = selectedTask.priority
+                if (previous && priority !== previous) void manage(() => api.setPriority(project.id, selectedTask.id, priority, previous))
+              } : undefined}
+              onMove={canMove ? () => setMovingTask(selectedTask) : undefined}
             >
-              {canManage && isAvailableTask(selectedTask) && <button type="button" className="button button-primary" disabled={saving} onClick={() => void progressTask(selectedTask, { kind: 'claim' })}>Claim task</button>}
-              {canManage && actor && selectedTask.assigneeId === actor && <select className="text-input" aria-label="Update my status" disabled={saving}
+              {notice?.id === selectedTask.id && <small className="task-move-action" role="status">{notice.text}</small>}
+              {editable && <button type="button" className="button button-secondary" onClick={() => setAssigning(true)}>
+                {selectedTask.assigneeId ? 'Reassign task' : 'Assign task'}
+              </button>}
+              {editable && isAvailableTask(selectedTask) && <button type="button" className="button button-primary" disabled={saving} onClick={() => void progressTask(selectedTask, { kind: 'claim' })}>Claim task</button>}
+              {canUpdateStatus && <select className="text-input" aria-label="Update my status" disabled={saving}
                 value={selectedTask.status} onChange={(event) => void progressTask(selectedTask, { kind: 'status', previous: selectedTask.status, status: event.target.value as TaskItem['status'] })}>
-                {Object.values(TASK_STATUS_LABELS).map((status) => <option key={status} disabled={status === 'Changes requested'}>{status}</option>)}
+                {Object.values(TASK_STATUS_LABELS).map((status) => <option key={status} value={status} disabled={status === 'Changes requested'}>{statusLabel(status)}</option>)}
               </select>}
             </TaskDetailsPanel>
           )}
         </div>
         {movingTask && <MoveTaskModal task={movingTask} current={sprints.find((sprint) => sprint.id === movingTask.sprintId)?.name ?? 'Project backlog'} destinations={moveDestinations} onClose={() => setMovingTask(null)} onConfirm={(destinationId) => moveTask(movingTask, destinationId)} />}
-        {creatingSprint && <CreateSprintModal project={project} onClose={() => setCreatingSprint(false)} onSave={saveSprint} />}
+        {canManage && assigning && selectedTask && <AssignmentDialog busy={saving} task={selectedTask} members={members}
+          current={assignees.find((person) => person.id === selectedTask.assigneeId)?.name}
+          onClose={() => setAssigning(false)} onSave={(id) => void manage(() => assignTask(selectedTask, id))} />}
+        {canManage && completing && activeSprint && <CompleteSprintDialog busy={saving} sprint={activeSprint} tasks={sprintTasks}
+          plans={plans} onClose={() => setCompleting(false)} onSave={(choice) => void manage(async () => {
+            await api.completeSprint(project.id, activeSprint.id, choice)
+            switchScope('all')
+          })} />}
+        {canManage && sprintEditor && <SprintModal project={project} sprint={sprintEditor === 'new' ? undefined : sprintEditor}
+          onClose={() => setSprintEditor(null)} onSave={saveSprint} />}
         {startingSprint && plannedSprint && <StartSprintModal sprint={plannedSprint} projectTitle={project.title} tasks={tasks.filter((task) => selectedTaskIds.includes(task.id))} assignees={assignees} onClose={() => setStartingSprint(false)} onConfirm={beginSprint} />}
       </div>
     </SectionErrorBoundary>

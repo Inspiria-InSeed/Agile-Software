@@ -27,6 +27,7 @@ describe('Sprint completion', () => {
         findFirst: fn().mockResolvedValueOnce({ status: 'ACTIVE' }).mockResolvedValue({ id: next }),
         update: fn(),
       },
+      issue: { findFirst: fn(), findMany: fn() },
       sprintIssue: { updateMany: fn().mockResolvedValue({ count: 1 }), createMany: fn() },
       sprintCompletionSnapshot: { create: fn() },
       auditLog: { create: fn() },
@@ -51,6 +52,21 @@ describe('Sprint completion', () => {
     });
     const invalid = Object.assign(new CompleteSprintDto(), { destination: 'DELETE', targetSprintId: 'bad' });
     expect(await validate(invalid)).toHaveLength(2);
+  });
+
+  it('rejects completed tasks in sprint allocation and removal', async () => {
+    const add = setup();
+    add.tx.$queryRaw.mockReset().mockResolvedValueOnce([project]).mockResolvedValueOnce([{ status: 'ACTIVE' }]);
+    add.tx.issue.findMany.mockResolvedValue(tasks);
+    await expect(add.service.addTasks(leader, projectId, sprintId, { taskIds: ['a', 'b'] }))
+      .rejects.toThrow(ConflictException);
+    expect(add.tx.sprintIssue.createMany).not.toHaveBeenCalled();
+
+    const remove = setup();
+    remove.tx.issue.findFirst.mockResolvedValue(tasks[0]);
+    await expect(remove.service.removeTask(leader, projectId, sprintId, 'a'))
+      .rejects.toThrow(ConflictException);
+    expect(remove.tx.sprintIssue.updateMany).not.toHaveBeenCalled();
   });
 
   it('moves only unfinished tasks and keeps the original progress and points', async () => {

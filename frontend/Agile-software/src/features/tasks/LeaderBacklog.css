@@ -8,11 +8,11 @@
 .lb-empty button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border: 0; border-radius: 6px; background: #104fd0; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .lb-empty svg, .lb-person svg { width: 18px; height: 18px; }
 .lb-backlog { container-type: inline-size; min-width: 0; }
-.lb-box { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
+.lb-box { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 .lb-table { width: 100%; border-collapse: collapse; text-align: left; }
 .lb-table th { padding: 12px 19px; background: rgb(60 120 240 / .08); font-size: 12px; }
 .lb-table td { padding: 14px 19px; border-top: 1px solid var(--line); }
-.lb-table td:nth-child(2) { width: 55%; overflow-wrap: anywhere; }
+.lb-table td:nth-child(2) { width: 40%; overflow-wrap: anywhere; }
 .lb-table tr[aria-current] { background: rgb(60 120 240 / .1); }
 .lb-table button { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .lb-table td:first-child button { color: var(--brand); white-space: nowrap; }
@@ -24,11 +24,12 @@
 .lb-person .lb-tone-4 { background: #fde7ee; color: #9d345a; }
 .lb-status svg { width: 11px; height: 11px; }
 .lb-none { padding: 24px; text-align: center; }
-@container (max-width: 560px) {
+@container (max-width: 700px) {
   .lb-table thead { display: none; }
   .lb-table tr { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 14px; border-top: 1px solid var(--line); }
   .lb-table td { padding: 0; border: 0; }
   .lb-table td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; width: auto; }
   .lb-table td:nth-child(3) { grid-row: 3; }
+  .lb-table td:nth-child(5) { grid-row: 3; grid-column: 2; }
   .lb-table td:nth-child(4) { grid-row: 1; grid-column: 2; }
 }

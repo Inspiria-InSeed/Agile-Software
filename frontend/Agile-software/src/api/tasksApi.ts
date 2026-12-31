@@ -1,6 +1,6 @@
 import { getSession } from './auth'
 import { authorizedRequest } from './client'
-import { api, type Task } from './workspace'
+import { api, type Priority, type Task } from './workspace'
 import { result } from './workspaceApi'
 import type { AssigneeOption, Sprint, TaskItem, TaskStatus } from '../types'
 
@@ -70,12 +70,24 @@ export async function loadBoard(id: string, supervisor: boolean): Promise<TaskBo
 export const getTaskBoard = (id: string, supervisor = true) => result(() => loadBoard(id, supervisor))
 export const isAvailableTask = (task: TaskItem) => !task.assigneeId && task.status === 'To do'
 
-export function createTask(input: Pick<TaskItem, 'projectId' | 'title' | 'description' | 'storyId'>) {
+export function createTask(input: Pick<TaskItem, 'projectId' | 'title' | 'description' | 'storyId'> & { assigneeId?: string; priority: Priority }) {
   return result(async () => {
     if (!input.storyId) throw new Error('Select a story first.')
     const url = root(input.projectId) + '/stories/' + encodeURIComponent(input.storyId) + '/tasks'
-    return taskView(await authorizedRequest<Task>(url, post({ title: input.title, description: input.description })))
+    return taskView(await authorizedRequest<Task>(url, post({
+      title: input.title, description: input.description, assigneeId: input.assigneeId, priority: input.priority,
+    })))
   })
+}
+
+function statusCode(value: TaskStatus) {
+  const code = Object.keys(statusMap).find((key) => statusMap[key as keyof typeof statusMap] === value)
+  if (!code) throw new Error('Unknown task status.')
+  return code
+}
+
+export function assignTask(task: TaskItem, assigneeId: string) {
+  return api.assignTask(task.projectId, task.id, assigneeId, task.assigneeId, statusCode(task.status))
 }
 
 export function saveStudentTask(projectId: string, id: string, actor: string, action: StudentTaskAction) {
@@ -83,7 +95,7 @@ export function saveStudentTask(projectId: string, id: string, actor: string, ac
     if (!actor || getSession()?.user.id !== actor) throw new Error('Sign in again before saving.')
     const path = root(projectId) + '/tasks/' + encodeURIComponent(id)
     if (action.kind === 'claim') return taskView(await authorizedRequest<Task>(path + '/claim', post()))
-    const status = Object.keys(statusMap).find((key) => statusMap[key as keyof typeof statusMap] === action.status)
+    const status = statusCode(action.status)
     if (!status || action.status === 'Changes requested') throw new Error('Choose a valid progress status.')
     const current = taskView(await api.task(projectId, id))
     if (current.status !== action.previous || current.assigneeId !== actor) throw new Error('This task changed. Refresh before saving.')

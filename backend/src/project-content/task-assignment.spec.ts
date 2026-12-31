@@ -141,7 +141,7 @@ describe('Task ownership, priority and progress', () => {
     });
     expect(tx.issue.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ assigneeId: leader }),
+        where: expect.objectContaining({ assigneeId: leader, status: { not: 'DONE' } }),
       }),
     );
     expect(tx.auditLog.create).toHaveBeenCalledWith({
@@ -198,7 +198,9 @@ describe('Task ownership, priority and progress', () => {
     });
     expect(saved).toMatchObject({ priority: 'HIGH', assigneeId: member, status: 'TODO' });
     expect(tx.issue.updateMany).toHaveBeenCalledWith({
-      where: { id: taskId, projectId, type: 'TASK', archivedAt: null, priority: 'MEDIUM' },
+      where: {
+        id: taskId, projectId, type: 'TASK', archivedAt: null, priority: 'MEDIUM', status: { not: 'DONE' },
+      },
       data: { priority: 'HIGH' },
     });
     expect(tx.auditLog.create).toHaveBeenCalledWith({
@@ -235,6 +237,24 @@ describe('Task ownership, priority and progress', () => {
     await expect(
       service.updateTaskStatus(leader, projectId, taskId, { status: 'DONE' }),
     ).rejects.toThrow(ForbiddenException);
+    expect(tx.issue.updateMany).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('blocks reopening, changing priority and reassigning completed tasks', async () => {
+    const { service, tx, query } = setup();
+    tx.issue.findFirst.mockResolvedValue({ ...task, status: 'DONE' });
+    for (let i = 0; i < 3; i++) {
+      query.mockResolvedValueOnce([{ id: 'team', key: 'AS' }])
+        .mockResolvedValueOnce([{ id: leader }, { id: member }]);
+    }
+    await expect(service.updateTaskStatus(member, projectId, taskId, { status: 'TODO' }))
+      .rejects.toThrow(ConflictException);
+    await expect(service.updateTaskPriority(leader, projectId, taskId, { priority: 'HIGH' }))
+      .rejects.toThrow(ConflictException);
+    await expect(service.assignTask(leader, projectId, taskId, {
+      assigneeId: leader, expectedAssigneeId: member, expectedStatus: 'DONE',
+    })).rejects.toThrow(ConflictException);
     expect(tx.issue.updateMany).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });

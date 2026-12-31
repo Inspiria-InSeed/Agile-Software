@@ -1,0 +1,19 @@
+.task-priority {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.task-priority[data-priority]::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--priority-color, currentColor);
+}
+.task-priority[data-priority='HIGH'] { --priority-color: #e65050; }
+.task-priority[data-priority='MEDIUM'] { --priority-color: #e59b1b; }
+.task-priority[data-priority='LOW'] { --priority-color: #4593e4; }
+.task-data-table td[data-label='Priority'] { grid-column: 1 / -1; }

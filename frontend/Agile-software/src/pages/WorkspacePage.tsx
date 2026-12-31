@@ -37,8 +37,9 @@ function tabFromQuery(value: string | null): ProjectTab {
   return 'Overview'
 }
 
-function ProjectOverview({ context, entries, assignedTeam, tasks, stories, sprints, onOpenTasks }: {
+function ProjectOverview({ context, loadHistory, entries, assignedTeam, tasks, stories, sprints, onOpenTasks }: {
   context: WorkspaceContext
+  loadHistory: () => Promise<Update[]>
   entries: Update[]
   assignedTeam: Team | null
   tasks: TaskItem[]
@@ -93,7 +94,7 @@ function ProjectOverview({ context, entries, assignedTeam, tasks, stories, sprin
       </SectionErrorBoundary>
 
       <SectionErrorBoundary section="Project activity">
-        <WorkUpdates project={context.project.title} entries={entries} />
+        <WorkUpdates loadHistory={loadHistory} project={context.project.title} entries={entries} />
       </SectionErrorBoundary>
     </div>
   )
@@ -145,7 +146,8 @@ function LiveOverview({ live, documents, onOpenTasks }: {
   if (!overview.data) return <RequestState {...overview} retry={overview.reload}/>
   const { board, stories, overview: summary } = overview.data
   const entries = timeline(live, summary?.recentWorkUpdates ?? [], board.tasks, stories, board.sprints, documents)
-  return <ProjectOverview context={live.context} entries={entries} assignedTeam={roster(live.team)}
+  const loadHistory = async () => timeline(live, await api.workHistory(id), board.tasks, stories, board.sprints, documents)
+  return <ProjectOverview loadHistory={loadHistory} context={live.context} entries={entries} assignedTeam={roster(live.team)}
     tasks={board.tasks} stories={stories} sprints={board.sprints} onOpenTasks={onOpenTasks}/>
 }
 function LeaderTeam({ live, onViewTasks }: { live: LiveProject; onViewTasks: () => void }) {
@@ -189,6 +191,8 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
   const user = context.currentUser
   const student = user.role === 'Student'
   const leader = user.role === 'Team Leader'
+  const members = live.team?.members.filter(({ user }) => user.status === 'ACTIVE')
+    .map(({ userId, user }) => ({ id: userId, name: user.name })) ?? []
   const [sharingProject, setSharingProject] = useState(false)
   const [query, setQuery] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
@@ -212,8 +216,8 @@ function ProjectContent({ live, reload }: { live: LiveProject; reload: () => voi
     </>}
     {tab === 'Tasks' && (student
       ? <StudentTasks projectId={record.id} projectTitle={record.title} user={user} query={query} archived={Boolean(record.archivedAt)}/>
-      : <Tasks project={context.project} teamName={live.team?.name} leader={leader} canManage={leader && !record.archivedAt}/>)}
-    {tab === 'User stories' && !student && <UserStories project={context.project} leader={leader} archived={Boolean(record.archivedAt)}/>}
+      : <Tasks members={members} project={context.project} teamName={live.team?.name} leader={leader} canManage={leader && !record.archivedAt}/>)}
+    {tab === 'User stories' && !student && <UserStories members={members} project={context.project} leader={leader} archived={Boolean(record.archivedAt)}/>}
     {tab === 'Teams' && (user.role === 'Teacher'
       ? <WorkspaceTeams project={record} onChange={reload}/>
       : leader

@@ -1,19 +1,25 @@
 import { useState } from 'react'
-import { createTask } from '../../api/tasksApi'
+import { label, priorities, type Person, type Priority } from '../../api/workspace'
+import { createTask, moveTaskTo } from '../../api/tasksApi'
 import Modal from '../../components/common/Modal'
 import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
-import type { ProjectMetadata, UserStory } from '../../types'
+import type { ProjectMetadata, Sprint, UserStory } from '../../types'
 
 interface Props {
   project: ProjectMetadata
+  members: Person[]
   story: UserStory
   onClose: () => void
-  onCreated: () => void
+  sprints: Sprint[]
+  onCreated: (warning: string) => void
 }
 
-export default function CreateTaskModal({ project, story, onClose, onCreated }: Props) {
+export default function CreateTaskModal({ project, story, members, sprints, onClose, onCreated }: Props) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [sprintId, setSprintId] = useState('')
+  const [priority, setPriority] = useState<Priority>('MEDIUM')
+  const [assigneeId, setAssigneeId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -28,14 +34,24 @@ export default function CreateTaskModal({ project, story, onClose, onCreated }: 
         projectId: project.id,
         storyId: story.id,
         title: trimmedTitle,
+        assigneeId: assigneeId || undefined,
+        priority,
         description: description.trim(),
       })
       if (result.error || !result.data) {
         setError(result.error ?? 'Unable to create the task.')
         return
       }
+      let warning = ''
+      if (sprintId) {
+        try {
+          await moveTaskTo(result.data, sprintId)
+        } catch {
+          warning = result.data.key + ' was created. Sprint placement could not be confirmed. Check Tasks before retrying the move.'
+        }
+      }
       window.dispatchEvent(new CustomEvent('agile-task-board-updated'))
-      onCreated()
+      onCreated(warning)
       onClose()
     } finally {
       setBusy(false)
@@ -58,7 +74,7 @@ export default function CreateTaskModal({ project, story, onClose, onCreated }: 
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             required
-            maxLength={160}
+            maxLength={200}
             autoFocus
           />
 
@@ -68,10 +84,24 @@ export default function CreateTaskModal({ project, story, onClose, onCreated }: 
             className="text-input task-description-input"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            rows={3}
+            rows={3} maxLength={10000}
           />
 
-          <p className="muted">Team members can claim this task after you create it.</p>
+          <label className="field-label" htmlFor="new-assignee">Assignee</label>
+          <select id="new-assignee" className="text-input" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
+            <option value="">Unassigned · available to claim</option>
+            {members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+          </select>
+          <label className="field-label" htmlFor="new-sprint">Sprint</label>
+          <select id="new-sprint" className="text-input" value={sprintId} onChange={(e) => setSprintId(e.target.value)}>
+            <option value="">Project backlog</option>
+            {sprints.filter((sprint) => sprint.status !== 'Completed').map((sprint) =>
+              <option key={sprint.id} value={sprint.id}>{sprint.name} · {sprint.status}</option>)}
+          </select>
+          <label className="field-label" htmlFor="new-priority">Priority</label>
+          <select id="new-priority" className="text-input" value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>
+            {priorities.map((value) => <option key={value} value={value}>{label(value)}</option>)}
+          </select>
           {error && <p className="inline-error" role="alert">{error}</p>}
 
           <footer className="modal-footer">

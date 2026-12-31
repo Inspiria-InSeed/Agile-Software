@@ -1,6 +1,9 @@
 import { authorizedRequest, authorizedDownload } from './client.ts'
 
 export interface Page<T> { items: T[]; total: number; page: number; limit: number }
+export const priorities = ['LOW', 'MEDIUM', 'HIGH'] as const
+export type Priority = typeof priorities[number]
+export type Completion = { destination?: never } | { destination: 'BACKLOG' } | { destination: 'SPRINT'; targetSprintId: string }
 export interface Person { id: string; name: string }
 export interface Account extends Person {
   email: string
@@ -86,6 +89,7 @@ export const api = {
   createProject: (input: { title: string; key: string; description: string }) =>
     authorizedRequest<Project>('/projects', body('POST', { ...input, type: 'SCRUM' })),
   overview: (id: string) => authorizedRequest<Overview>(path(id) + '/overview'),
+  workHistory: (id: string) => listAll<Overview['recentWorkUpdates'][number]>(path(id) + '/overview/updates'),
   studentOverview: async (id: string): Promise<StudentOverviewData> => {
     const data = await authorizedRequest<StudentOverviewData>(path(id) + '/overview')
     if (data.project?.id !== id || !Number.isFinite(data.percentComplete) ||
@@ -119,6 +123,16 @@ export const api = {
   createStory: (id: string, title: string, description: string) => authorizedRequest<Story>(path(id) + '/stories', body('POST', { title, description })),
   tasks: (id: string) => listAll<Task>(path(id) + '/tasks'),
   task: (id: string, taskId: string) => authorizedRequest<Task>(path(id) + '/tasks/' + encodeURIComponent(taskId)),
+  assignTask: (id: string, taskId: string, assigneeId: string, expectedAssigneeId: string | null, expectedStatus: string) =>
+    authorizedRequest<Task>(path(id) + '/tasks/' + encodeURIComponent(taskId) + '/assignee',
+      body('PATCH', { assigneeId, expectedAssigneeId, expectedStatus })),
+  setPriority: (id: string, taskId: string, priority: Priority, expectedPriority: string) =>
+    authorizedRequest<Task>(path(id) + '/tasks/' + encodeURIComponent(taskId) + '/priority',
+      body('PATCH', { priority, expectedPriority })),
+  updateSprint: (id: string, sprintId: string, changes: { name?: string; goal?: string; plannedStartDate?: string; plannedEndDate?: string }) =>
+    authorizedRequest(path(id) + '/sprints/' + encodeURIComponent(sprintId), body('PATCH', changes)),
+  completeSprint: (id: string, sprintId: string, input: Completion) =>
+    authorizedRequest(path(id) + '/sprints/' + encodeURIComponent(sprintId) + '/complete', body('POST', input)),
   documents: (id: string) => listAll<DocumentRecord>(path(id) + '/documents'),
   upload: (id: string, files: File[]) => {
     const form = new FormData()

@@ -4,21 +4,22 @@ import { ArrowLeft, Check, CircleDot, Clock3, Plus } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { getTaskBoard, TASK_STATUS_LABELS } from '../../api/tasksApi'
 import Modal from '../../components/common/Modal'
-import { api } from '../../api/workspace'
+import { api, type Person } from '../../api/workspace'
 import { getStories, storyView } from '../../api/storiesApi'
 import ActionMenu from '../../components/common/ActionMenu'
 import SearchInput from '../../components/common/SearchInput'
 import SectionErrorBoundary from '../../components/common/SectionErrorBoundary'
 import { workspaceLabels } from '../../config/workspaceLabels'
+import PriorityCell from '../tasks/PriorityCell'
 import CreateTaskModal from './CreateTaskModal'
-import type { AssigneeOption, ProjectMetadata, TaskItem, UserStory } from '../../types'
+import type { AssigneeOption, ProjectMetadata, Sprint, TaskItem, UserStory } from '../../types'
 
 function TaskStatus({ status }: { status: TaskItem['status'] }) {
   const Icon = status === TASK_STATUS_LABELS.complete ? Check : status === TASK_STATUS_LABELS.inProgress ? Clock3 : CircleDot
   return <span className={`task-status-pill task-status-${status.toLowerCase().replace(/\s+/g, '-')}`}><Icon size={13} />{status}</span>
 }
 
-export default function UserStories({ project, leader, archived }: { project: ProjectMetadata; leader: boolean; archived: boolean }) {
+export default function UserStories({ project, leader, archived, members }: { members: Person[]; project: ProjectMetadata; leader: boolean; archived: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const projectParams = { project: project.id }
   const canCreateTask = leader && !archived
@@ -44,6 +45,8 @@ export default function UserStories({ project, leader, archived }: { project: Pr
     }
   }
   const [stories, setStories] = useState<UserStory[]>([])
+  const [sprints, setSprints] = useState<Sprint[]>([])
+  const [allocationError, setAllocationError] = useState('')
   const [tasks, setTasks] = useState<TaskItem[]>([])
   const [assignees, setAssignees] = useState<AssigneeOption[]>([])
   const [query, setQuery] = useState('')
@@ -68,6 +71,7 @@ export default function UserStories({ project, leader, archived }: { project: Pr
       if (taskResult.data) {
         setTasksError('')
         setTasks(taskResult.data.tasks)
+        setSprints(taskResult.data.sprints)
         setAssignees(taskResult.data.assignees)
       } else {
         setTasksError(taskResult.error ?? 'Unable to load associated tasks.')
@@ -119,14 +123,15 @@ export default function UserStories({ project, leader, archived }: { project: Pr
               <p>{selectedStory.description}</p>
             </div>
             <header className="panel-heading feature-list-heading"><div><h2>Associated tasks</h2><p className="muted">{storyTasks.length} tasks</p></div></header>
+            {allocationError && <p role="alert" className="inline-error">{allocationError}</p>}
             {tasksLoading ? <p className="empty-state" role="status">Loading associated tasks...</p> : tasksError ? <p className="inline-error" role="alert">{tasksError}</p> : (
               <SectionErrorBoundary section="Associated story tasks">
                 <div className="table-scroll" role="region" aria-label="Tasks for selected story" tabIndex={0}>
                   <table className="data-table task-data-table">
-                    <thead><tr><th>Key</th><th>Task</th><th>Assignee</th><th>Status</th></tr></thead>
+                    <thead><tr><th>Key</th><th>Task</th><th>Assignee</th><th>Priority</th><th>Status</th></tr></thead>
                     <tbody>{storyTasks.map((task) => {
                       const assignee = task.assigneeId ? assigneeById.get(task.assigneeId) : undefined
-                      return <tr key={task.id}><td data-label="Key"><span className="story-key-button">{task.key}</span></td><td data-label="Task"><strong>{task.title}</strong></td><td data-label="Assignee">{assignee?.name ?? 'Unassigned'}</td><td data-label="Status"><TaskStatus status={task.status} /></td></tr>
+                      return <tr key={task.id}><td data-label="Key"><button className="story-key-button" type="button" onClick={() => setSearchParams({ ...projectParams, tab: 'tasks', task: task.id })}>{task.key}</button></td><td data-label="Task"><strong>{task.title}</strong></td><td data-label="Assignee">{assignee?.name ?? 'Unassigned'}</td><PriorityCell priority={task.priority} /><td data-label="Status"><TaskStatus status={task.status} /></td></tr>
                     })}</tbody>
                   </table>
                   {!storyTasks.length && <p className="empty-state roomy">No tasks are associated with this story yet.</p>}
@@ -171,7 +176,8 @@ export default function UserStories({ project, leader, archived }: { project: Pr
             )}
           </>
         )}
-        {canCreateTask && selectedStory && createTaskOpen && <CreateTaskModal project={project} story={selectedStory} onClose={() => setCreateTaskOpen(false)} onCreated={() => {
+        {canCreateTask && selectedStory && createTaskOpen && <CreateTaskModal sprints={sprints} members={members} project={project} story={selectedStory} onClose={() => setCreateTaskOpen(false)} onCreated={(warning) => {
+          setAllocationError(warning)
           void getTaskBoard(project.id).then((result) => {
             if (result.data) {
               setTasksError('')

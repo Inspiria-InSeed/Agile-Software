@@ -268,12 +268,17 @@ export class SprintsService {
             type: 'TASK',
             archivedAt: null,
           },
-          select: { id: true },
+          select: { id: true, status: true },
         });
         if (tasks.length !== dto.taskIds.length) {
           throw new BadRequestException(
             'Every task must be an active task of this project',
           );
+        }
+
+        // lockProject holds the project row exclusively while task writers take a shared lock.
+        if (tasks.some((task) => task.status === 'DONE')) {
+          throw new ConflictException('Completed tasks cannot be moved.');
         }
 
         // A task can be in only one sprint at a time.
@@ -330,6 +335,13 @@ export class SprintsService {
       if (sprint.status === 'COMPLETED') {
         throw new ConflictException('Completed sprints cannot be changed');
       }
+
+      const task = await tx.issue.findFirst({
+        where: { id: taskId, projectId, type: 'TASK', archivedAt: null },
+        select: { status: true },
+      });
+      if (!task) throw new NotFoundException('Task not found');
+      if (task.status === 'DONE') throw new ConflictException('Completed tasks cannot be moved.');
 
       // Close the membership instead of deleting it, to keep history.
       const { count } = await tx.sprintIssue.updateMany({

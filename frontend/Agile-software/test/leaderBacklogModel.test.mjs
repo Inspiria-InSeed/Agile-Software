@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { backlogRows, showLeaderBacklog } from '../src/features/tasks/leaderBacklogModel.ts'
+import { backlogRows, leaderTaskActions, showLeaderBacklog } from '../src/features/tasks/leaderBacklogModel.ts'
 
 const state = { leader: true, loading: false, failed: false, taskCount: 0, hasOpenSprint: false }
 
@@ -29,4 +29,24 @@ test('backlog rows exclude sprint work and resolve assignee names', () => {
 test('each person keeps one avatar colour in the list', () => {
   const tasks = ['a', 'b', null, 'a'].map((assigneeId) => ({ sprintId: null, assigneeId }))
   assert.deepEqual(backlogRows(tasks, []).map((row) => row.tone), [0, 1, undefined, 0])
+})
+
+test('only an unfinished task lets its leader assignee change progress', () => {
+  assert.deepEqual(leaderTaskActions(true, 'me', 'me', true),
+    { editable: false, canUpdateStatus: false, canMove: false })
+  assert.deepEqual(leaderTaskActions(true, 'me', 'me', false),
+    { editable: true, canUpdateStatus: true, canMove: true })
+})
+
+test('a leader manages priority and assignment while the assignee controls progress', () => {
+  for (const assignee of ['teammate', null]) {
+    assert.deepEqual(leaderTaskActions(true, 'me', assignee, false),
+      { editable: true, canUpdateStatus: false, canMove: true })
+  }
+})
+
+test('read-only workspaces and missing sessions expose no mutations', () => {
+  const none = { editable: false, canUpdateStatus: false, canMove: false }
+  assert.deepEqual(leaderTaskActions(false, 'me', 'me', false), none)
+  assert.deepEqual(leaderTaskActions(true, undefined, undefined, false), none)
 })

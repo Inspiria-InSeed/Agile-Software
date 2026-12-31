@@ -152,3 +152,38 @@ test('rejects a different project or an invalid completion percentage', async ()
     await assert.rejects(api.studentOverview('p'), /Invalid project progress/)
   }
 })
+
+test('assignment and priority writes include the values the leader saw', async () => {
+  await signIn()
+  mockFetch(() => json({}))
+  await api.assignTask('p', 't', 'member', null, 'TODO')
+  await api.assignTask('p', 't', 'leader', 'member', 'IN_PROGRESS')
+  await api.setPriority('p', 't', 'HIGH', 'LOW')
+  assert.deepEqual(calls.map(({ method, url, body }) => [method, url, JSON.parse(body)]), [
+    ['PATCH', '/api/projects/p/tasks/t/assignee', { assigneeId: 'member', expectedAssigneeId: null, expectedStatus: 'TODO' }],
+    ['PATCH', '/api/projects/p/tasks/t/assignee', { assigneeId: 'leader', expectedAssigneeId: 'member', expectedStatus: 'IN_PROGRESS' }],
+    ['PATCH', '/api/projects/p/tasks/t/priority', { priority: 'HIGH', expectedPriority: 'LOW' }],
+  ])
+})
+
+test('sprint editing and all three completion payloads use the project sprint routes', async () => {
+  await signIn()
+  mockFetch(() => json({}))
+  await api.updateSprint('p', 'a', { goal: 'Ship' })
+  const choices = [{}, { destination: 'BACKLOG' }, { destination: 'SPRINT', targetSprintId: 'b' }]
+  for (const choice of choices) await api.completeSprint('p', 'a', choice)
+  assert.deepEqual(calls.map(({ method, url, body }) => [method, url, JSON.parse(body)]), [
+    ['PATCH', '/api/projects/p/sprints/a', { goal: 'Ship' }],
+    ...choices.map((choice) => ['POST', '/api/projects/p/sprints/a/complete', choice]),
+  ])
+})
+
+test('expanded work history follows all pages independently of the six recent updates', async () => {
+  await signIn()
+  mockFetch(() => json({ page: calls.length, total: 2, items: [{ id: calls.length }] }))
+  assert.deepEqual(await api.workHistory('p'), [{ id: 1 }, { id: 2 }])
+  assert.deepEqual(calls.map(({ url }) => url), [
+    '/api/projects/p/overview/updates?page=1&limit=100',
+    '/api/projects/p/overview/updates?page=2&limit=100',
+  ])
+})
