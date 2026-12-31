@@ -126,3 +126,9 @@
 }
 
 .st .st-toast.st-alert { background: #fff6da; border-color: #f3dfa0; color: #7a4d00; }
+.st-blank { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 315px; padding: 2em 1em; border: 1px solid var(--line); border-radius: 10px; text-align: center; }
+.st-blank-icon { position: relative; display: grid; place-items: center; width: 68px; height: 68px; border-radius: 20px; background: #e8f0fe; color: var(--brand); }
+.st .st-blank-icon svg { width: 32px; height: 32px; }
+.st-blank-icon::after { content: ''; position: absolute; top: 4px; right: 2px; width: 13px; height: 13px; border: 2px solid #fff; border-radius: 50%; background: #ffc928; }
+.st .st-blank h3 { margin: .8em 0 .3em; padding: 0; background: none; font-size: 1.55em; }
+.st-blank p { max-width: 28em; margin: 0; color: #566784; }

@@ -32,3 +32,9 @@ test('claiming is confirmed in a popup', () => {
   assert.ok(source.includes('title="Claim this task?"'))
   assert.equal(source.split("kind: 'claim'").length - 1, 1)
 })
+
+test('an empty board shows the no tasks message', () => {
+  const source = readFileSync(new URL('../src/features/student-tasks/StudentTasks.tsx', import.meta.url), 'utf8')
+  assert.ok(source.includes('!available.length ?'))
+  assert.ok(source.includes('No tasks yet'))
+})

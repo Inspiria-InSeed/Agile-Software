@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Check, ChevronDown, Circle, Clock, Info, Tag, Users, X } from 'lucide-react'
+import { Check, ChevronDown, Circle, Clock, Inbox, Info, Tag, Users, X } from 'lucide-react'
 import { getTaskBoard, isAvailableTask, saveStudentTask, TASK_STATUS_LABELS, type StudentTaskAction, type TaskBoard } from '../../api/tasksApi'
 import { getProjects } from '../../api/workspaceApi'
 import type { TaskItem, TaskStatus, WorkspaceUser } from '../../types'
@@ -164,7 +164,13 @@ export default function StudentTasks({ projectId, user, query, archived }: { arc
           <p role="status">This task is unavailable. <button type="button" onClick={() => show(null)}>Dismiss</button></p>
         )}
         <div aria-busy={!!pending}>
-          {groups.map((group) => (
+          {!available.length ? (
+            <div className="st-blank">
+              <span className="st-blank-icon"><Inbox aria-hidden="true" /></span>
+              <h3>No tasks yet</h3>
+              <p>You have no assigned tasks, and there are no open tasks to claim in {projectTitle ?? 'this project'}. New tasks will appear here.</p>
+            </div>
+          ) : groups.map((group) => (
             <section key={group.title}>
               <h3>{group.title} <span className="st-count">{group.items.length}</span></h3>
               <div className="st-table">
